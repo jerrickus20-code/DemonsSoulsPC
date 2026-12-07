@@ -164,7 +164,6 @@ namespace DemonsSoulsPC.App.Services
                 "Ton dump d'origine ne sera jamais modifié. Tous les fichiers sont créés dans le dossier d'installation.",
             ["Select Game Dump"] = "Choisir le dump du jeu",
             ["Browse to your Demon’s Souls PS5 game dump folder (the folder containing eboot.bin):"] = "Indique le dossier de ton dump PS5 de Demon’s Souls (celui qui contient eboot.bin) :",
-            ["Type or paste the dump folder, or use Browse"] = "Tape ou colle le chemin du dump, ou utilise Parcourir",
             ["Browse..."] = "Parcourir…",
             ["Detected Game Information"] = "Jeu détecté",
             ["Version: "] = "Version : ",

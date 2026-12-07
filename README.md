@@ -6,7 +6,35 @@ Depuis la 0.2, le jeu tourne sur **KytyPS5 optimisé pour Demon's Souls** (le fo
 
 > Aucun fichier du jeu n'est fourni. Il te faut un dump PS5 déchiffré de Demon's Souls que tu as obtenu légalement.
 
-## État (version 0.2.7)
+## Fork changes (0.2.8)
+
+This is a fork of [Razoc/DemonsSoulsPC](https://github.com/Razoc/DemonsSoulsPC) (credit to Razoc for the original
+launcher). Only the launcher changes; the engine runtime is unchanged (Razoc's 0.2.2 = chenxiao07 KytyPS5 v20261121,
+still downloaded from Razoc's release).
+
+- Steady frame-gen base rate: the 30 FPS cap now works with frame generation (30 base, 60 shown), 60 holds 60 base,
+  and 120 lets the base follow the screen as before.
+- The "Smooth" goal uses DLSS at the panel's native height instead of a 4K output path.
+- Goals are aware of laptops and 8 GB graphics cards.
+- You can pick a `.zar` file directly as the game (no need to unpack a folder).
+- Prefetch and precompile use the same GPU arguments as Play.
+- Updates come from this fork's releases.
+
+## Changements de ce fork (0.2.8)
+
+Fork de [Razoc/DemonsSoulsPC](https://github.com/Razoc/DemonsSoulsPC) (le lanceur d'origine est l'œuvre de Razoc).
+Seul le lanceur change ; le moteur (runtime) est inchangé (le 0.2.2 de Razoc = KytyPS5 v20261121 de chenxiao07, toujours
+téléchargé depuis la release de Razoc).
+
+- Cadence de base stable avec la génération d'images : le plafond de 30 FPS fonctionne avec elle (30 de base, 60
+  affichées), 60 tient 60 de base, et 120 laisse la base suivre l'écran comme avant.
+- L'objectif « Fluide » utilise le DLSS à la hauteur de la dalle, au lieu d'une sortie 4K.
+- Les objectifs tiennent compte des portables et des cartes de 8 Go.
+- Tu peux choisir directement un fichier `.zar` comme jeu.
+- Le préchargement et la précompilation utilisent les mêmes arguments GPU que Jouer.
+- Les mises à jour viennent des releases de ce fork.
+
+## État (version 0.2.8)
 
 - **Moteur** : KytyPS5 de chenxiao07. Le jeu n'est pas converti : le moteur lit ton dump tel quel, sans le
   modifier. Testé : écran titre, « Continuer » avec une sauvegarde, partie en jeu.
@@ -150,7 +178,7 @@ Le nom d'utilisateur Windows est masqué dans le résumé. Les journaux complets
   `65433d2e`, sans ses scripts .cmd ni son lanceur ; ajoute `SOURCE.txt`, `engine-version.txt`, NVIDIA Streamline
   2.14.16 avec DLSS / DLSS-G / Reflex (`-Streamline`) et `amd_fidelityfx_vk.dll` du FidelityFX SDK 1.1.4
   (`-FidelityFx`)).
-- Zip RecompLauncher : `Tools\release\make_launcher_zip.ps1 -Version 0.2.7`.
+- Zip RecompLauncher : `Tools\release\make_launcher_zip.ps1 -Version 0.2.8`.
 - Icône (originale, aucune image du jeu) : `Tools\release\make_icon.ps1`.
 
 ## Crédits et licences

@@ -30,13 +30,27 @@ namespace DemonsSoulsPC.App.Services
             CheckEngine();
             // --play (RecompLauncher, no window) has no hardware yet: the screen's refresh (frame generation's game rate)
             // and the chosen card come from it, so it is detected here as the window does (0.2.2).
-            if (hardware == null)
-            {
-                try { hardware = new HardwareDetector().DetectHardware(); hardware.SelectGpu(settings.Gpu); } catch { }
-            }
+            hardware ??= DetectHardware(settings);
             settings.LastLaunched = DateTime.Now;
             _settingsManager.Save(settings);
             return await StartAsync(BuildArguments(settings, hardware), settings.Priority, settings);
+        }
+
+        // The "-Gpu <name part>" of the chosen/automatic graphics card, as Play passes it (empty when none): the shader
+        // precompile of the same card, so its cache is the one play looks up (the engine's precompile-windows.ps1 takes -Gpu).
+        public static string[] GpuArguments(AppSettings settings)
+        {
+            var hardware = DetectHardware(settings);
+            var gpu = hardware?.SelectedGpu;
+            return hardware != null && hardware.SelectedGpuIndex >= 0 && gpu != null
+                ? new[] { "-Gpu", GpuMatchToken(gpu.Name) }
+                : new string[0];
+        }
+
+        private static HardwareInfo? DetectHardware(AppSettings settings)
+        {
+            try { var hardware = new HardwareDetector().DetectHardware(); hardware.SelectGpu(settings.Gpu); return hardware; }
+            catch { return null; }
         }
 
         // DemonsSoulsPC.exe --run [run-windows.ps1 options]: the game with the dump from the settings and only the
@@ -76,7 +90,7 @@ namespace DemonsSoulsPC.App.Services
         {
             CheckEngine();
             var settings = _settingsManager.Load();
-            var args = BuildArguments(settings, null);
+            var args = BuildArguments(settings, DetectHardware(settings)); // the same -Gpu/-Vblank as Play (the cache key)
             args.RemoveAll(a => a == "-Fullscreen");
             for (int i = 0; i + 1 < args.Count; i++)
             {
@@ -185,9 +199,9 @@ namespace DemonsSoulsPC.App.Services
         private string GameFolder(AppSettings settings)
         {
             var dump = settings.GameDumpPath;
-            if (string.IsNullOrEmpty(dump) || !File.Exists(Path.Combine(dump, "eboot.bin")))
+            if (string.IsNullOrEmpty(dump) || !GamePath.IsGame(dump))
                 dump = GameFeatures.Load(Engine)?.Dump;
-            if (string.IsNullOrEmpty(dump) || !File.Exists(Path.Combine(dump, "eboot.bin")))
+            if (string.IsNullOrEmpty(dump) || !GamePath.IsGame(dump))
                 throw new DirectoryNotFoundException(Loc.T("The game folder (with eboot.bin) was not found: choose it again in the settings."));
             GameFeatures.EnsureSupportedVersion(dump!);
             return dump!;
@@ -278,12 +292,23 @@ namespace DemonsSoulsPC.App.Services
             bool frameGen = settings.FrameGenMode >= 1 && settings.FrameGenMode <= 4;
 
             // Frame rate: 0 = 30 (KYTY_FLIP_RATE=1, steady half rate), 1 = 60 (the game's own), 2 = up to 120.
-            // With frame generation (0.2.2): the game's rate follows the screen instead (FrameGenGameRate), so the
-            // frames shown fill its refresh without going past it (165 Hz: x2 -> game up to 82, x3 -> 55, x4 -> 41).
-            int fgRate = frameGen ? FrameGenGameRate(settings.FrameGenMode, hardware?.RefreshRate ?? 60) : 0;
-            if (fgRate > 0) args.AddRange(new[] { "-Vblank", fgRate.ToString() });
-            else if (!frameGen && settings.Fps == 0) sets.Add("KYTY_FLIP_RATE=1");
-            else if (!frameGen && settings.Fps == 2) args.Add("-Fps120");
+            // With frame generation the base rate must be steady (0.2.8): 30 = the engine's own 60 Hz clock halved by
+            // KYTY_FLIP_RATE=1 (30 base, 60 shown with x2); 60 = -Vblank 60; "up to 120" = the game's rate follows the
+            // screen (FrameGenGameRate: 165 Hz: x2 -> game up to 82, x3 -> 55, x4 -> 41), as before 0.2.8. No flip rate
+            // there: KYTY_FLIP_RATE=1 means at least 2 vblanks per flip (videoOut.cpp FlipRateFloor), so on -Vblank 82 it
+            // would halve the base to 41 (82 shown on a 165 Hz screen).
+            if (frameGen)
+            {
+                if (settings.Fps == 0) sets.Add("KYTY_FLIP_RATE=1");
+                else if (settings.Fps == 2)
+                {
+                    int fgRate = FrameGenGameRate(settings.FrameGenMode, hardware?.RefreshRate ?? 60);
+                    if (fgRate > 0) args.AddRange(new[] { "-Vblank", fgRate.ToString() });
+                }
+                else args.AddRange(new[] { "-Vblank", "60" });
+            }
+            else if (settings.Fps == 0) sets.Add("KYTY_FLIP_RATE=1");
+            else if (settings.Fps == 2) args.Add("-Fps120");
             if (settings.FrameGenMode >= 1 && settings.FrameGenMode <= 3) args.AddRange(new[] { "-FrameGen", settings.FrameGenMode.ToString() });
             else if (settings.FrameGenMode == 4) args.Add("-Fsr");
 

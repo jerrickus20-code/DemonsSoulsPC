@@ -9,7 +9,7 @@ using System.Threading.Tasks;
 
 namespace DemonsSoulsPC.App.Services
 {
-    // Self-update from the latest GitHub release of Razoc/DemonsSoulsPC: the release must carry an DemonsSoulsPC.exe asset,
+    // Self-update from the latest GitHub release of jerrickus20-code/DemonsSoulsPC: the release must carry an DemonsSoulsPC.exe asset,
     // and GitHub's own SHA-256 digest of that asset is required and checked. The running exe is renamed to
     // DemonsSoulsPC.exe.old (Windows allows renaming a running exe), the new one takes its name, and Demon’s Souls PC restarts.
     public static class DspcUpdater

@@ -1,4 +1,4 @@
-<UserControl x:Class="DemonsSoulsPC.App.Views.GraphicsSettingsView"
+﻿<UserControl x:Class="DemonsSoulsPC.App.Views.GraphicsSettingsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:svc="clr-namespace:DemonsSoulsPC.App.Services"
@@ -138,14 +138,6 @@
                         <TextBlock Style="{StaticResource Info}"/>
                     </StackPanel>
                     <ComboBox ItemsSource="{Binding FrameGenLabels}" SelectedIndex="{Binding FrameGenIndex}" IsEnabled="{Binding IsFrameGenAvailable}"
-                              Style="{StaticResource ModernComboBoxStyle}" Width="264" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                </Grid>
-            </Border>
-
-            <Border Style="{StaticResource SettingRowStyle}" Visibility="Collapsed">
-                <Grid>
-                    <TextBlock Text="{svc:Tr 'UI.FgTarget'}" Style="{StaticResource SettingLabelStyle}"/>
-                    <ComboBox ItemsSource="{Binding FrameGenTargetLabels}" SelectedIndex="{Binding FrameGenTargetIndex}"
                               Style="{StaticResource ModernComboBoxStyle}" Width="264" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                 </Grid>
             </Border>

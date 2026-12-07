@@ -128,13 +128,6 @@ namespace DemonsSoulsPC.App.Services
             ["Fixed 2x"] = "Fixe x2",
             ["Fixed 3x"] = "Fixe x3",
             ["Fixed 4x"] = "Fixe x4",
-            ["No lock - game as fast as it can"] = "Sans limite - le jeu va aussi vite qu'il peut",
-            ["50 FPS on screen"] = "50 FPS à l'écran",
-            ["60 FPS on screen (recommended)"] = "60 FPS à l'écran (conseillé)",
-            ["90 FPS on screen"] = "90 FPS à l'écran",
-            ["120 FPS on screen"] = "120 FPS à l'écran",
-            ["144 FPS on screen"] = "144 FPS à l'écran",
-            ["165 FPS on screen"] = "165 FPS à l'écran",
             ["Off (F2 shows it)"] = "Désactivé (F2 l'affiche)",
             ["Everything (all stats)"] = "Tout (toutes les stats)",
 
@@ -215,6 +208,23 @@ namespace DemonsSoulsPC.App.Services
             ["Game version {0} is not supported. Demon’s Souls PC needs version 01.005 or 01.007 of the game (01.007 recommended): update your dump with the 01.007 patch, then choose it again."] =
                 "La version {0} du jeu n’est pas prise en charge. Demon’s Souls PC demande la version 01.005 ou 01.007 du jeu (01.007 conseillée) : mets ton dump à jour avec le patch 01.007, puis choisis-le à nouveau.",
             ["Precompile failed (code {0}): see Logs\\precompile.log."] = "Échec de la précompilation (code {0}) : voir Logs\\precompile.log.",
+            ["The .zar file does not exist."] = "Le fichier .zar n’existe pas.",
+            ["The .zar file was not found."] = "Le fichier .zar est introuvable.",
+            ["{0} is missing (Build\\Engine): install the runtime again, then choose the .zar file again."] = "{0} est introuvable (Build\\Engine) : réinstalle le runtime, puis choisis à nouveau le fichier .zar.",
+            ["Could not start {0}."] = "Impossible de démarrer {0}.",
+            ["Reading the .zar file took too long (more than 20 seconds)."] = "La lecture du fichier .zar a pris trop de temps (plus de 20 secondes).",
+            ["This .zar file has no sce_sys/param.json: it is not a Demon’s Souls game archive."] = "Ce fichier .zar ne contient pas sce_sys/param.json : ce n’est pas une archive de jeu Demon’s Souls.",
+            ["Select your Demon’s Souls .zar file"] = "Choisis ton fichier .zar de Demon’s Souls",
+            ["Choose how your game is stored: Yes = a dump folder (with eboot.bin), No = a .zar file."] = "Choisis comment ton jeu est stocké : Oui = un dossier de dump (avec eboot.bin), Non = un fichier .zar.",
+            [".zar file..."] = "Fichier .zar…",
+            ["Browse to your Demon’s Souls PS5 game: the dump folder (containing eboot.bin) or a .zar file:"] = "Indique ton jeu PS5 Demon’s Souls : le dossier du dump (celui qui contient eboot.bin) ou un fichier .zar :",
+            ["• A PS5 Demon’s Souls game dump (folder containing eboot.bin, or a .zar file)"] = "• Un dump PS5 de Demon’s Souls (le dossier qui contient eboot.bin, ou un fichier .zar)",
+            ["Type or paste the dump folder or .zar file, or use Browse"] = "Tape ou colle le chemin du dump ou du fichier .zar, ou utilise Parcourir",
+            ["With frame generation on, this is the game's steady base rate: 30 = 30 real frames (60 shown with x2), 60 = 60 real, 120 = follows the screen."] = "Avec la génération d’images, c’est la cadence de base stable du jeu : 30 = 30 images réelles (60 affichées en x2), 60 = 60 réelles, 120 = suit l’écran.",
+            ["NVIDIA DLSS Balanced at your screen's own height ({0}p): the card's video memory is 8 GB or less, so the game renders fewer pixels and keeps its speed. It never renders the HUD and post-processing at 4K."] = "NVIDIA DLSS Équilibré à la hauteur de ton écran ({0}p) : la mémoire vidéo de la carte est de 8 Go ou moins, donc le jeu calcule moins de pixels et garde sa vitesse. Il ne calcule jamais l’interface et le post-traitement en 4K.",
+            ["NVIDIA DLSS Quality at your screen's own height ({0}p): the game renders at 2/3 of it and never draws the HUD and post-processing at 4K."] = "NVIDIA DLSS Qualité à la hauteur de ton écran ({0}p) : le jeu calcule à 2/3 de celle-ci et ne dessine jamais l’interface et le post-traitement en 4K.",
+            ["Frame generation x2 on a steady 30 FPS base: 30 real frames shown as 60. A laptop or an 8 GB card cannot hold 60 real frames everywhere, and a steady base looks smoother than one that wanders."] = "Génération d’images x2 sur une base stable de 30 FPS : 30 images réelles affichées comme 60. Un portable ou une carte de 8 Go ne tient pas 60 images réelles partout, et une base stable paraît plus fluide qu’une base qui varie.",
+            ["NVIDIA DLSS Quality instead of DLAA: with 8 GB of video memory or less, DLAA at full resolution would run the card out of memory and cost FPS."] = "NVIDIA DLSS Qualité au lieu de DLAA : avec 8 Go de mémoire vidéo ou moins, le DLAA en pleine résolution saturerait la mémoire de la carte et ferait perdre des FPS.",
         };
     }
 }

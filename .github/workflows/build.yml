@@ -1,0 +1,51 @@
+name: build
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: microsoft/setup-msbuild@v2
+
+      - name: Build launcher
+        run: msbuild DemonsSoulsPC.App\DemonsSoulsPC.App.csproj -restore -p:Configuration=Release
+
+      - name: Version
+        id: ver
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_TYPE -eq 'tag') { $v = $env:GITHUB_REF_NAME -replace '^v', '' }
+          else { $v = ((Get-Item DemonsSoulsPC.App\bin\Release\DemonsSoulsPC.exe).VersionInfo.FileVersion -replace '\.0$', '') }
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Make launcher zip
+        shell: pwsh
+        run: Tools\release\make_launcher_zip.ps1 -Version ${{ steps.ver.outputs.version }} -Out out
+
+      - name: Collect files
+        shell: pwsh
+        run: Copy-Item DemonsSoulsPC.App\bin\Release\DemonsSoulsPC.exe out\
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DemonsSoulsPC
+          path: |
+            out/DemonsSoulsPC.exe
+            out/DemonsSoulsPC-v*-Windows-x64.zip
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            out/DemonsSoulsPC.exe
+            out/DemonsSoulsPC-v*-Windows-x64.zip

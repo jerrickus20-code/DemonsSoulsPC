@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using DemonsSoulsPC.App.Services;
 
 namespace DemonsSoulsPC.App.Models
@@ -9,13 +9,13 @@ namespace DemonsSoulsPC.App.Models
         [JsonPropertyName("lighting")]
         public int Lighting { get; set; } = 0;
 
-        // 0.2 (fpsv 3): 0 = 30 (steady), 1 = 60 (the game's own), 2 = up to 120. Files of 0.1.x (fpsv 2: 0 = 30 ...
+        // 0.2 (fpsv 3; fpsv 4 since 0.2.8, the value also counts with frame generation): 0 = 30 (steady), 1 = 60 (the game's own), 2 = up to 120. Files of 0.1.x (fpsv 2: 0 = 30 ...
         // 5 = 60, 6 = no limit) are converted by SettingsManager.
         [JsonPropertyName("fps")]
         public int Fps { get; set; } = 1;
 
         [JsonPropertyName("fpsv")]
-        public int FpsVersion { get; set; } = 3;
+        public int FpsVersion { get; set; } = 4;
 
         [JsonPropertyName("size")]
         public int Size { get; set; } = 2;
@@ -48,9 +48,6 @@ namespace DemonsSoulsPC.App.Models
         // 0.2.2: the goal last picked on the Graphics page (GoalPlanner: 0 custom, 1 smooth, 2 balanced, 3 quiet).
         [JsonPropertyName("goal")]
         public int Goal { get; set; } = 0;
-
-        [JsonPropertyName("fgtarget")]
-        public int FrameGenTarget { get; set; } = 2;
 
         [JsonPropertyName("pad")]
         public int Controller { get; set; } = 0;

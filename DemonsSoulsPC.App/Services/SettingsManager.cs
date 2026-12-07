@@ -35,6 +35,13 @@ namespace DemonsSoulsPC.App.Services
                         _cachedSettings.Lighting = 0;
                         _cachedSettings.FpsVersion = 3;
                     }
+                    // 0.2.8 (fpsv 4): with frame generation the frame rate choice counts (60 = -Vblank 60, 30 = a steady 30
+                    // base). Before, the game's rate always followed the screen there, which is now the "120" choice: kept.
+                    if (_cachedSettings.FpsVersion < 4)
+                    {
+                        if (_cachedSettings.FrameGenMode >= 1 && _cachedSettings.FrameGenMode <= 4) _cachedSettings.Fps = 2;
+                        _cachedSettings.FpsVersion = 4;
+                    }
                     return _cachedSettings;
                 }
                 catch

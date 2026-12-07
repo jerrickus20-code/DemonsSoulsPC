@@ -42,7 +42,7 @@
 
                     <TextBlock Style="{StaticResource BodyTextStyle}" Margin="0,0,0,10" FontWeight="SemiBold" Text="{svc:Tr 'You will need:'}" TextWrapping="Wrap"/>
                     <StackPanel Margin="20,0,0,20">
-                        <TextBlock Style="{StaticResource BodyTextStyle}" Text="{svc:Tr '• A PS5 Demon’s Souls game dump (folder containing eboot.bin)'}" TextWrapping="Wrap"/>
+                        <TextBlock Style="{StaticResource BodyTextStyle}" Text="{svc:Tr '• A PS5 Demon’s Souls game dump (folder containing eboot.bin, or a .zar file)'}" TextWrapping="Wrap"/>
                         <TextBlock Style="{StaticResource BodyTextStyle}" Text="{svc:Tr '• Approximately 2-3 GB of free disk space'}" TextWrapping="Wrap"/>
                         <TextBlock Style="{StaticResource BodyTextStyle}" Text="{svc:Tr '• NVIDIA RTX GPU recommended for DLSS/Frame Generation'}" TextWrapping="Wrap"/>
                     </StackPanel>
@@ -53,19 +53,24 @@
                 <!-- Game Selection -->
                 <StackPanel x:Name="GameSelectionPanel" Visibility="Collapsed">
                     <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="{svc:Tr 'Select Game Dump'}"/>
-                    <TextBlock Style="{StaticResource BodyTextStyle}" Margin="0,0,0,10" Text="{svc:Tr 'Browse to your Demon’s Souls PS5 game dump folder (the folder containing eboot.bin):'}" TextWrapping="Wrap"/>
+                    <TextBlock Style="{StaticResource BodyTextStyle}" Margin="0,0,0,10" Text="{svc:Tr 'Browse to your Demon’s Souls PS5 game: the dump folder (containing eboot.bin) or a .zar file:'}" TextWrapping="Wrap"/>
 
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <TextBox Grid.Column="0"
                                  Text="{Binding GameDumpPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                  Style="{StaticResource ModernTextBoxStyle}"
-                                 ToolTip="{svc:Tr 'Type or paste the dump folder, or use Browse'}"/>
+                                 ToolTip="{svc:Tr 'Type or paste the dump folder or .zar file, or use Browse'}"/>
                         <Button Grid.Column="1" Content="{svc:Tr 'Browse...'}"
                                 Command="{Binding BrowseCommand}"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Margin="10,0,0,0" MinWidth="100"/>
+                        <Button Grid.Column="2" Content="{svc:Tr '.zar file...'}"
+                                Command="{Binding BrowseZarCommand}"
                                 Style="{StaticResource SecondaryButtonStyle}"
                                 Margin="10,0,0,0" MinWidth="100"/>
                     </Grid>

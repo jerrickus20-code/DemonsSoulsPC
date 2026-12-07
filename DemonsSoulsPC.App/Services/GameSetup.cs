@@ -83,6 +83,7 @@ namespace DemonsSoulsPC.App.Services
         {
             _root = rootDirectory;
             _engine = EngineDirectory(rootDirectory);
+            GamePath.RootDirectory = rootDirectory;
         }
 
         public static string EngineDirectory(string root) => Path.Combine(root, "Build", "Engine");
@@ -117,8 +118,8 @@ namespace DemonsSoulsPC.App.Services
             void Report(int percent, string message) => progress?.Report((percent, message));
             if (!IsReleaseLayout)
                 throw new InvalidOperationException(Loc.T("The runtime files are missing (Build\\Engine\\kyty_emulator.exe). Install Demon’s Souls PC again."));
-            if (!File.Exists(Path.Combine(dump, "eboot.bin")))
-                throw new InvalidOperationException(Loc.T("eboot.bin not found in the game folder."));
+            if (!GamePath.IsGame(dump))
+                throw new InvalidOperationException(GamePath.IsZar(dump) ? Loc.T("The .zar file was not found.") : Loc.T("eboot.bin not found in the game folder."));
 
             var (titleId, version) = ReadParam(dump);
             var features = new GameFeatures { TitleId = titleId, Version = version, Dump = dump, SetupAt = DateTime.Now };
@@ -356,6 +357,7 @@ namespace DemonsSoulsPC.App.Services
             // Always the full run: every shader and pipeline of the game. (0.2.0's -Quick left about a quarter of the
             // pipelines play met, compiled in play with freezes of up to 18 s in players' reports.)
             var arguments = new List<string> { "-Game", dump };
+            try { arguments.AddRange(LauncherService.GpuArguments(new SettingsManager(root).Load())); } catch { } // same -Gpu as Play
             var psi = PowerShell(Path.Combine(engine, PrecompileScript), arguments, engine);
             var orphans = StopOrphanPrecompile(engine);
             using var log = new StreamWriter(Path.Combine(logs, "precompile.log"), false, new UTF8Encoding(false)) { AutoFlush = true };
@@ -446,9 +448,9 @@ namespace DemonsSoulsPC.App.Services
         {
             try
             {
-                var path = Path.Combine(dump, "sce_sys", "param.json");
-                if (!File.Exists(path)) return false;
-                var root = Json.Object(Json.Parse(File.ReadAllText(path)));
+                var text = GamePath.ReadParamJson(dump);
+                if (text == null) return false;
+                var root = Json.Object(Json.Parse(text));
                 if (root == null) return false;
                 if (root.TryGetValue("conceptId", out var concept) && concept is string or int or long &&
                     Convert.ToString(concept, System.Globalization.CultureInfo.InvariantCulture) == DemonsSoulsConceptId)
@@ -464,9 +466,9 @@ namespace DemonsSoulsPC.App.Services
 
         public static (string TitleId, string Version) ReadParam(string dump)
         {
-            var path = Path.Combine(dump, "sce_sys", "param.json");
-            if (!File.Exists(path)) return ("", "");
-            var root = Json.Object(Json.Parse(File.ReadAllText(path)));
+            var text = GamePath.ReadParamJson(dump);
+            if (text == null) return ("", "");
+            var root = Json.Object(Json.Parse(text));
             return (Json.Text(root, "titleId"), Json.Text(root, "contentVersion"));
         }
 

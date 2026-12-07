@@ -226,11 +226,11 @@ namespace DemonsSoulsPC.App.ViewModels
             }
         }
 
-        // With frame generation on, the target sets the game's own limit (as in the classic launcher).
-        public bool IsFpsLimitEnabled => _mainViewModel.Settings.FrameGenMode == 0;
-        public string FpsLimitNote => IsFpsLimitEnabled
+        // With frame generation on, the limit is the game's steady base rate (30 -> 30 base / 60 shown with x2).
+        public bool IsFpsLimitEnabled => true;
+        public string FpsLimitNote => _mainViewModel.Settings.FrameGenMode == 0
             ? Loc.T("The game may run below the selected limit in demanding scenes.")
-            : Loc.T("UI.FpsLimitFg");
+            : Loc.T("With frame generation on, this is the game's steady base rate: 30 = 30 real frames (60 shown with x2), 60 = 60 real, 120 = follows the screen.");
 
         // FPS Limiter
         public string[] FpsLabels => new[] { "30 FPS", Loc.T("UI.Fps60Recommended"), "120 FPS" };
@@ -294,30 +294,11 @@ namespace DemonsSoulsPC.App.ViewModels
                 {
                     _mainViewModel.Settings.FrameGenMode = value;
                     OnPropertyChanged();
-                    OnPropertyChanged(nameof(IsFrameGenTargetEnabled));
                     OnPropertyChanged(nameof(FrameGenNote));
                     OnPropertyChanged(nameof(IsFpsLimitEnabled));
                     OnPropertyChanged(nameof(IsVSyncAvailable));
                     OnPropertyChanged(nameof(VSyncNote));
                     OnPropertyChanged(nameof(FpsLimitNote));
-                    _mainViewModel.OnPropertyChanged(nameof(MainWindowViewModel.Settings));
-                }
-            }
-        }
-
-        // Frame Gen Target
-        public string[] FrameGenTargetLabels => new[] { Loc.T("No lock - game as fast as it can"), Loc.T("50 FPS on screen"), Loc.T("60 FPS on screen (recommended)"), Loc.T("90 FPS on screen"), Loc.T("120 FPS on screen"), Loc.T("144 FPS on screen"), Loc.T("165 FPS on screen") };
-
-        public int FrameGenTargetIndex
-        {
-            get => _mainViewModel.Settings.FrameGenTarget;
-            set
-            {
-                if (_mainViewModel.Settings.FrameGenTarget != value)
-                {
-                    _mainViewModel.Settings.FrameGenTarget = value;
-                    OnPropertyChanged();
-                    OnPropertyChanged(nameof(FrameGenNote));
                     _mainViewModel.OnPropertyChanged(nameof(MainWindowViewModel.Settings));
                 }
             }
@@ -376,8 +357,6 @@ namespace DemonsSoulsPC.App.ViewModels
         // Computed properties for UI state
         // NVIDIA modes need an RTX 40+ card and an upscaler; AMD FSR 3 (index 5) works on every card.
         public bool IsFrameGenAvailable => true;
-
-        public bool IsFrameGenTargetEnabled => FrameGenIndex != 0;
 
         public bool SupportsDlss => _mainViewModel.HardwareInfo?.SupportsDlss == true;
 

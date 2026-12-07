@@ -20,6 +20,9 @@ namespace DemonsSoulsPC.App.Services
 
             try
             {
+                if (GamePath.IsZar(gamePath))
+                    return await Task.Run(() => ValidateZar(gamePath, gameInfo));
+
                 // Check if path exists
                 if (!Directory.Exists(gamePath))
                 {
@@ -106,6 +109,50 @@ namespace DemonsSoulsPC.App.Services
                 gameInfo.ValidationError = $"Validation error: {ex.Message}";
                 return gameInfo;
             }
+        }
+
+        // A .zar game: the archive holds the whole app0 folder, so only its param.json (title id, version) can be checked.
+        private static GameInfo ValidateZar(string zarPath, GameInfo gameInfo)
+        {
+            if (!File.Exists(zarPath))
+            {
+                gameInfo.IsValid = false;
+                gameInfo.ValidationError = Loc.T("The .zar file does not exist.");
+                return gameInfo;
+            }
+            try
+            {
+                var (titleId, version) = GameSetup.ReadParam(zarPath); // throws a readable error when the tool is missing or times out
+                if (string.IsNullOrEmpty(titleId) && string.IsNullOrEmpty(version))
+                {
+                    gameInfo.IsValid = false;
+                    gameInfo.ValidationError = Loc.T("This .zar file has no sce_sys/param.json: it is not a Demon’s Souls game archive.");
+                    return gameInfo;
+                }
+                gameInfo.TitleId = titleId;
+                gameInfo.Version = version;
+                if (titleId != ExpectedTitleId && !GameSetup.IsDemonsSouls(zarPath))
+                {
+                    gameInfo.IsValid = false;
+                    gameInfo.ValidationError = $"This archive ({titleId}) does not appear to be Demon’s Souls (PPSA01341 or another region of the same game).";
+                    return gameInfo;
+                }
+                var versionError = GameFeatures.UnsupportedVersionMessage(zarPath);
+                if (versionError != null)
+                {
+                    gameInfo.IsValid = false;
+                    gameInfo.ValidationError = versionError;
+                    return gameInfo;
+                }
+                gameInfo.IsValid = true;
+                gameInfo.ValidationError = null;
+            }
+            catch (Exception ex)
+            {
+                gameInfo.IsValid = false;
+                gameInfo.ValidationError = ex.Message;
+            }
+            return gameInfo;
         }
 
         private static (string, string) SetupParam(string gamePath)

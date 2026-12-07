@@ -2,7 +2,7 @@
   "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
   "format": 1,
   "name": "Demon's Souls PC",
-  "repo": "Razoc/DemonsSoulsPC",
+  "repo": "jerrickus20-code/DemonsSoulsPC",
   "game": {
     "kind": "folder",
     "label": "Your decrypted PS5 dump of Demon's Souls (PPSA01341, version 1.07 or 1.05): the folder with eboot.bin, sce_module and sce_sys. It is read where it is and never changed.",

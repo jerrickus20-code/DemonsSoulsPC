@@ -234,7 +234,7 @@ namespace DemonsSoulsPC.App
                 return; // keep the current runtime
             InitializeSettings();
             // A known dump is set up on the new runtime by the main window (MainWindowViewModel); otherwise the wizard asks for it.
-            if (string.IsNullOrEmpty(_settings.GameDumpPath) || !File.Exists(Path.Combine(_settings.GameDumpPath, "eboot.bin")))
+            if (string.IsNullOrEmpty(_settings.GameDumpPath) || !GamePath.IsGame(_settings.GameDumpPath))
             {
                 _settings.FirstRunComplete = false;
                 _settingsManager.Save(_settings);
@@ -251,7 +251,7 @@ namespace DemonsSoulsPC.App
             {
                 InitializeSettings();
                 var dump = _settings.GameDumpPath ?? GameFeatures.Load(GameSetup.EngineDirectory(root))?.Dump;
-                if (string.IsNullOrEmpty(dump) || !File.Exists(Path.Combine(dump, "eboot.bin")))
+                if (string.IsNullOrEmpty(dump) || !GamePath.IsGame(dump))
                     throw new DirectoryNotFoundException("The game folder (with eboot.bin) is not set up.");
                 var progress = new Progress<(int Percent, string Message)>(p =>
                 {

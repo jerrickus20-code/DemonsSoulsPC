@@ -124,7 +124,7 @@ namespace DemonsSoulsPC.App.Views
         // Before Play: prepares the shaders when needed. False: the window was closed (the game is not started).
         public static bool PrepareBeforePlay(string root, string? dump, Window? owner = null)
         {
-            if (string.IsNullOrEmpty(dump) || !System.IO.File.Exists(System.IO.Path.Combine(dump, "eboot.bin"))) return true;
+            if (string.IsNullOrEmpty(dump) || !GamePath.IsGame(dump)) return true;
             if (!GameSetup.PrecompileNeeded(root)) return true;
             var window = new ShaderPrepWindow(root, dump!, thenPlay: true);
             if (owner != null && owner.IsVisible) window.Owner = owner;

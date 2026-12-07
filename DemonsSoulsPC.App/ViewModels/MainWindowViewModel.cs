@@ -219,7 +219,7 @@ namespace DemonsSoulsPC.App.ViewModels
                 var setup = new GameSetup(_rootDirectory);
                 var features = GameFeatures.Load(GameSetup.EngineDirectory(_rootDirectory));
                 if (InstallationState?.IsInstalled != true && setup.IsReleaseLayout && features == null &&
-                    !string.IsNullOrEmpty(Settings.GameDumpPath) && System.IO.File.Exists(System.IO.Path.Combine(Settings.GameDumpPath, "eboot.bin")))
+                    !string.IsNullOrEmpty(Settings.GameDumpPath) && GamePath.IsGame(Settings.GameDumpPath))
                 {
                     StatusMessage = Loc.T("Setting the game up on the new engine...");
                     try
@@ -354,23 +354,40 @@ namespace DemonsSoulsPC.App.ViewModels
 
         }
 
+        // Asks for the game: Yes = a dump folder, No = a .zar file. Null when cancelled.
+        private static string? PickGame()
+        {
+            var choice = MessageBox.Show(
+                Loc.T("Choose how your game is stored: Yes = a dump folder (with eboot.bin), No = a .zar file."),
+                Loc.T("Demon’s Souls PC"), MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+            if (choice == MessageBoxResult.Yes)
+            {
+                using (var dialog = new System.Windows.Forms.FolderBrowserDialog { Description = Loc.T("Select your Demon’s Souls dump folder (the one with eboot.bin)"), ShowNewFolderButton = false })
+                    return dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK ? dialog.SelectedPath : null;
+            }
+            if (choice == MessageBoxResult.No)
+            {
+                var file = new Microsoft.Win32.OpenFileDialog { Title = Loc.T("Select your Demon’s Souls .zar file"), Filter = GamePath.ZarFilter, CheckFileExists = true };
+                return file.ShowDialog() == true ? file.FileName : null;
+            }
+            return null;
+        }
+
         private async Task RepairInstallationAsync()
         {
             if (string.IsNullOrEmpty(Settings.GameDumpPath))
             {
                 // Installs made by the classic launcher or an older version do not know the dump folder: ask once.
-                using (var dialog = new System.Windows.Forms.FolderBrowserDialog { Description = Loc.T("Select your Demon’s Souls dump folder (the one with eboot.bin)"), ShowNewFolderButton = false })
+                var picked = PickGame();
+                if (picked == null) return;
+                var info = await new GameValidator().ValidateGameDumpAsync(picked);
+                if (!info.IsValid)
                 {
-                    if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
-                    var info = await new GameValidator().ValidateGameDumpAsync(dialog.SelectedPath);
-                    if (!info.IsValid)
-                    {
-                        MessageBox.Show(info.ValidationError ?? Loc.T("That folder is not an Demon’s Souls dump."), Loc.T("Demon’s Souls PC"), MessageBoxButton.OK, MessageBoxImage.Warning);
-                        return;
-                    }
-                    Settings.GameDumpPath = dialog.SelectedPath;
-                    _settingsManager.Save(Settings);
+                    MessageBox.Show(info.ValidationError ?? Loc.T("That folder is not an Demon’s Souls dump."), Loc.T("Demon’s Souls PC"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
                 }
+                Settings.GameDumpPath = picked;
+                _settingsManager.Save(Settings);
             }
 
             var result = MessageBox.Show(Loc.T("This will rebuild the installation from your game dump. Continue?"),
@@ -408,18 +425,16 @@ namespace DemonsSoulsPC.App.ViewModels
             if (string.IsNullOrEmpty(Settings.GameDumpPath))
             {
                 // Installs made by the classic launcher or an older version do not know the dump folder: ask once.
-                using (var dialog = new System.Windows.Forms.FolderBrowserDialog { Description = Loc.T("Select your Demon’s Souls dump folder (the one with eboot.bin)"), ShowNewFolderButton = false })
+                var picked = PickGame();
+                if (picked == null) return;
+                var info = await new GameValidator().ValidateGameDumpAsync(picked);
+                if (!info.IsValid)
                 {
-                    if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
-                    var info = await new GameValidator().ValidateGameDumpAsync(dialog.SelectedPath);
-                    if (!info.IsValid)
-                    {
-                        MessageBox.Show(info.ValidationError ?? Loc.T("That folder is not an Demon’s Souls dump."), Loc.T("Demon’s Souls PC"), MessageBoxButton.OK, MessageBoxImage.Warning);
-                        return;
-                    }
-                    Settings.GameDumpPath = dialog.SelectedPath;
-                    _settingsManager.Save(Settings);
+                    MessageBox.Show(info.ValidationError ?? Loc.T("That folder is not an Demon’s Souls dump."), Loc.T("Demon’s Souls PC"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
                 }
+                Settings.GameDumpPath = picked;
+                _settingsManager.Save(Settings);
             }
 
             var result = MessageBox.Show(Loc.T("This will completely rebuild the installation. Continue?"),

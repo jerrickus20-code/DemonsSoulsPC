@@ -8,7 +8,7 @@ namespace DemonsSoulsPC.App.Services
     // per-user file that remembers the install folder and the language.
     public static class DspcInfo
     {
-        public const string Repo = "Razoc/DemonsSoulsPC";
+        public const string Repo = "jerrickus20-code/DemonsSoulsPC";
         public const string RepoUrl = "https://github.com/" + Repo;
         public const string LatestReleaseApi = "https://api.github.com/repos/" + Repo + "/releases/latest";
         public const string LauncherAssetName = "DemonsSoulsPC.exe";
@@ -17,8 +17,9 @@ namespace DemonsSoulsPC.App.Services
         // The runtime (Build\Engine: the KytyPS5 engine tuned for Demon's Souls, chenxiao07/KytyPS5, GPL-2.0) is
         // Demon’s Souls PC's own package (Tools\release\make_runtime.ps1), pinned by version and SHA-256. A new
         // Demon’s Souls PC version can move the pin; installed copies then offer to update the runtime.
+        // The runtime stays on Razoc's original release asset (the fork only ships the launcher): do not build it from Repo.
         public const string RuntimeVersion = "0.2.2";
-        public const string RuntimeUrl = "https://github.com/" + Repo + "/releases/download/v0.2.2/DemonsSoulsPC-runtime-0.2.2.zip";
+        public const string RuntimeUrl = "https://github.com/Razoc/DemonsSoulsPC/releases/download/v0.2.2/DemonsSoulsPC-runtime-0.2.2.zip";
         public const string RuntimeSha256 = "5afa5a966b9f69084c76198d86003f7e54dd1b55d2603d1d45bda1a07f25c449";
         public const long RuntimeZipBytes = 55_058_607;
         public const long NeededBytes = 16L * 1024 * 1024 * 1024; // engine + shader caches (4.5-5.5 GB precompiled, 2 GB translated) + the precompile's ~12 GB at its end

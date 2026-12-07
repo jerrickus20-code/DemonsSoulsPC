@@ -99,6 +99,9 @@ namespace DemonsSoulsPC.App.Services
                 info.RefreshRate = 60;
             }
 
+            // Laptop or desktop
+            try { info.SetLaptop(DetectLaptop(info)); } catch { }
+
             // Detect RAM
             try
             {
@@ -142,7 +145,7 @@ namespace DemonsSoulsPC.App.Services
             try
             {
                 using var searcher = new ManagementObjectSearcher(
-                    "SELECT Name, AdapterCompatibility, DriverVersion, PNPDeviceID FROM Win32_VideoController");
+                    "SELECT Name, AdapterCompatibility, AdapterRAM, DriverVersion, PNPDeviceID FROM Win32_VideoController");
                 foreach (var obj in searcher.Get())
                 {
                     var name = obj["Name"]?.ToString()?.Trim() ?? "";
@@ -158,6 +161,7 @@ namespace DemonsSoulsPC.App.Services
                     };
                     ClassifyGpu(gpu);
                     ApplyFeatureSupport(gpu);
+                    DetectVram(gpu, obj["AdapterRAM"]);
 
                     // Windows can list one card twice (two drivers bound to it); keep the first.
                     if (adapters.Exists(a => SameAdapter(a.Name, gpu.Name))) continue;
@@ -189,6 +193,94 @@ namespace DemonsSoulsPC.App.Services
             }
 
             return adapters;
+        }
+
+        // Dedicated video memory. Win32_VideoController.AdapterRAM is a uint32 and caps at 4 GB (an 8 GB card reads 4 GB),
+        // so the driver's 64-bit HardwareInformation.qwMemorySize in the display class key comes first; AdapterRAM is only
+        // the fallback (and then counts only when below the cap, so a capped value never passes for the real size).
+        private static void DetectVram(GpuAdapter gpu, object? adapterRam)
+        {
+            long mb = 0;
+            try { mb = RegistryVramMb(gpu); } catch { }
+            if (mb <= 0)
+            {
+                try
+                {
+                    if (adapterRam != null)
+                    {
+                        long bytes = Convert.ToInt64(adapterRam);
+                        // At the cap (4 GB and more) the real size is unknown: left at 0, so HasLowVram never takes it for <= 8 GB.
+                        if (bytes > 0 && bytes < 4000L * 1024 * 1024) mb = bytes / (1024 * 1024);
+                    }
+                }
+                catch { }
+            }
+            if (mb > 0) gpu.SetVramMb(mb);
+        }
+
+        private static long RegistryVramMb(GpuAdapter gpu)
+        {
+            const string classKey = @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
+            using var root = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(classKey);
+            if (root == null) return 0;
+            string pnp = gpu.PnpDeviceId ?? "";
+            long best = 0;
+            foreach (var sub in root.GetSubKeyNames())
+            {
+                if (sub.Length != 4 || !char.IsDigit(sub[0])) continue;
+                using var k = root.OpenSubKey(sub);
+                if (k == null) continue;
+                string desc = k.GetValue("DriverDesc") as string ?? "";
+                string match = k.GetValue("MatchingDeviceId") as string ?? "";
+                bool same = desc.Length > 0 && string.Equals(desc.Trim(), gpu.Name, StringComparison.OrdinalIgnoreCase);
+                if (!same && match.Length > 0 && pnp.IndexOf(match, StringComparison.OrdinalIgnoreCase) >= 0) same = true;
+                if (!same) continue;
+                long bytes = 0;
+                var v = k.GetValue("HardwareInformation.qwMemorySize");
+                if (v is long l) bytes = l;
+                else if (v is byte[] b && b.Length >= 8) bytes = BitConverter.ToInt64(b, 0);
+                else if (v is byte[] b4 && b4.Length >= 4) bytes = BitConverter.ToUInt32(b4, 0);
+                else if (v is int i) bytes = (uint)i;
+                if (bytes <= 0 && k.GetValue("HardwareInformation.MemorySize") is byte[] m && m.Length >= 4)
+                    bytes = BitConverter.ToUInt32(m, 0);
+                best = Math.Max(best, bytes / (1024 * 1024));
+            }
+            return best;
+        }
+
+        // Laptop: the chassis type (portable, laptop, notebook, hand held, docking station, sub-notebook, tablet, convertible, detachable),
+        // else a battery with a chassis that is not a desktop/tower/all-in-one one, else a Laptop / Max-Q / Mobile GPU name.
+        private static bool DetectLaptop(HardwareInfo info)
+        {
+            foreach (var gpu in info.Gpus)
+                if (gpu.IsDiscrete && HardwareExtras.NameSaysLaptop(gpu.Name)) return true;
+
+            bool? portable = null;
+            try
+            {
+                using var searcher = new ManagementObjectSearcher("SELECT ChassisTypes FROM Win32_SystemEnclosure");
+                foreach (var obj in searcher.Get())
+                {
+                    if (!(obj["ChassisTypes"] is ushort[] types)) continue;
+                    foreach (var t in types)
+                    {
+                        if (t == 8 || t == 9 || t == 10 || t == 11 || t == 12 || t == 14 || t == 30 || t == 31 || t == 32)
+                            return true;
+                        if (t == 3 || t == 4 || t == 5 || t == 6 || t == 7 || t == 13 || t == 15 || t == 16 || t == 23 || t == 24 || t == 35 || t == 36)
+                            portable = false;
+                    }
+                }
+            }
+            catch { }
+            if (portable == false) return false;   // a desktop chassis (a UPS also shows up as a battery)
+
+            try
+            {
+                using var searcher = new ManagementObjectSearcher("SELECT Name FROM Win32_Battery");
+                foreach (var obj in searcher.Get()) return true;
+            }
+            catch { }
+            return false;
         }
 
         // Name of the adapter Windows uses for the desktop (the integrated one on most laptops).

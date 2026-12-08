@@ -407,10 +407,10 @@ index cea634b6..8297135a 100644
  
 diff --git a/src/loader/cheatMenu.cpp b/src/loader/cheatMenu.cpp
 new file mode 100644
-index 00000000..bd136aae
+index 00000000..07c384cc
 --- /dev/null
 +++ b/src/loader/cheatMenu.cpp
-@@ -0,0 +1,459 @@
+@@ -0,0 +1,462 @@
 +#include "loader/cheatMenu.h"
 +
 +#include "common/virtualMemory.h"
@@ -421,6 +421,7 @@ index 00000000..bd136aae
 +#include <cctype>
 +#include <chrono>
 +#include <condition_variable>
++#include <cstddef>
 +#include <cstdio>
 +#include <cstdlib>
 +#include <cstring>
@@ -446,7 +447,9 @@ index 00000000..bd136aae
 +	uint32_t count;
 +	int32_t  status;
 +};
-+static_assert(sizeof(uint32_t) * 5 + sizeof(int32_t) == 24);
++static_assert(offsetof(GiveBlock, requested) == 0x0 && offsetof(GiveBlock, done) == 0x4 &&
++              offsetof(GiveBlock, category) == 0x8 && offsetof(GiveBlock, id) == 0xC &&
++              offsetof(GiveBlock, count) == 0x10 && offsetof(GiveBlock, status) == 0x14);
 +
 +constexpr uint64_t kDemonsSoulsGiveSlot = 0x1E78A70; // 01.007.000's cheat file: the slot before the give cave
 +
@@ -1216,10 +1219,10 @@ index b29d796e..2f7420ac 100644
  
  } // namespace Loader
 diff --git a/src/local/local-platform.cpp b/src/local/local-platform.cpp
-index 3e01470c..a9f8ae5e 100644
+index 3e01470c..d756e627 100644
 --- a/src/local/local-platform.cpp
 +++ b/src/local/local-platform.cpp
-@@ -2980,7 +2980,11 @@ uint64_t EmulatorMemory() {
+@@ -2980,11 +2980,15 @@ uint64_t EmulatorMemory() {
  		const uint64_t total     = PhysicalMemory();
  		const uint64_t available = AvailablePhysicalMemory();
  		const uint64_t own       = ProcessMemory().working_set;
@@ -1232,3 +1235,8 @@ index 3e01470c..a9f8ae5e 100644
  		std::printf("PC memory: %llu MiB of the PC's %llu MiB for the emulator at start (other programs held %llu MiB); the "
  		            "memory savings of PCs short of RAM %s\n",
  		            static_cast<unsigned long long>(usable >> 20u), static_cast<unsigned long long>(total >> 20u),
+-		            static_cast<unsigned long long>((total - usable) >> 20u),
++		            static_cast<unsigned long long>((total > usable ? total - usable : 0) >> 20u),
+ 		            usable != 0 && usable <= (uint64_t {16} << 30u) ? "on (16 GiB or less)" : "off (more than 16 GiB)");
+ 		std::fflush(stdout);
+ 		return usable;

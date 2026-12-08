@@ -33,7 +33,51 @@ namespace DemonsSoulsPC.App.Services
             hardware ??= DetectHardware(settings);
             settings.LastLaunched = DateTime.Now;
             _settingsManager.Save(settings);
-            return await StartAsync(BuildArguments(settings, hardware), settings.Priority, settings);
+            // The chosen cheats (-Patch) go on Play only: not in BuildArguments, which the shader prefetch reuses.
+            var options = BuildArguments(settings, hardware);
+            var cheats = CheatArguments(settings, options);
+            return await StartAsync(options, settings.Priority, settings, cheats);
+        }
+
+        // Cheats chosen in Advanced settings (a file of the game version 01.007.000 only): the filtered file is written to
+        // Build\Engine\_cheats\dspc-cheats.json and "-Patch <it>" returned, with a log line naming the cheats applied.
+        // Empty when none is chosen, the version differs, or the options already carry a -Patch.
+        private string CheatArguments(AppSettings settings, List<string> options)
+        {
+            try
+            {
+                if (options.Any(o => o.Equals("-Patch", StringComparison.OrdinalIgnoreCase))) return "";
+                var menu = CheatService.EngineHasMenu(_rootDirectory);
+                if (!menu && (settings.Cheats == null || settings.Cheats.Length == 0)) return "";
+                var version = CheatService.GameVersion(_rootDirectory);
+                if (!CheatService.IsSupportedVersion(version)) return "cheats: not applied, game version " + (version.Length == 0 ? "unknown" : version) + " is not " + CheatService.SupportedGameVersion;
+                if (menu)
+                {
+                    // The cheat-menu engine build: every cheat in the file (the chosen ones on at start), F10 switches them in game.
+                    var file = CheatService.WriteForMenu(_rootDirectory, settings.Cheats);
+                    if (file == null) return "cheats: not applied (the bundled cheat file could not be read)";
+                    options.AddRange(new[] { "-Patch", file });
+                    AddSet(options, CheatService.MenuSwitch + "=1");
+                    var start = CheatService.Known(settings.Cheats);
+                    return "cheats: F10 in-game menu (" + file + "), on at start: " + (start.Count == 0 ? "none" : string.Join(", ", start));
+                }
+                var written = CheatService.WriteFiltered(_rootDirectory, settings.Cheats);
+                if (written == null) return "";
+                options.AddRange(new[] { "-Patch", written.Value.Path });
+                return "cheats: " + string.Join(", ", written.Value.Names) + " (" + written.Value.Path + ")";
+            }
+            catch (Exception ex)
+            {
+                return "cheats: not applied (" + ex.Message + ")";
+            }
+        }
+
+        // Adds NAME=VALUE to the options' -Set list (run-windows.ps1 takes one comma-separated list), or a new -Set.
+        private static void AddSet(List<string> options, string assignment)
+        {
+            var set = options.FindIndex(o => o.Equals("-Set", StringComparison.OrdinalIgnoreCase));
+            if (set >= 0 && set + 1 < options.Count) options[set + 1] = options[set + 1].Length == 0 ? assignment : options[set + 1] + "," + assignment;
+            else options.AddRange(new[] { "-Set", assignment });
         }
 
         // The "-Gpu <name part>" of the chosen/automatic graphics card, as Play passes it (empty when none): the shader
@@ -65,7 +109,8 @@ namespace DemonsSoulsPC.App.Services
             // "Preparing shaders" bar over play), unless the options set the engine's variables themselves.
             if (!options.Any(o => o.Equals("-Set", StringComparison.OrdinalIgnoreCase)))
                 args.AddRange(new[] { "-Set", string.Join(",", PrefetchSets()) });
-            return StartAsync(args, "");
+            var note = CheatArguments(settings, args);
+            return StartAsync(args, "", null, note);
         }
 
         private static IEnumerable<string> PrefetchSets() => new[]
@@ -207,7 +252,7 @@ namespace DemonsSoulsPC.App.Services
             return dump!;
         }
 
-        private async Task<int> StartAsync(List<string> options, string priority, AppSettings? settings = null)
+        private async Task<int> StartAsync(List<string> options, string priority, AppSettings? settings = null, string cheatNote = "")
         {
             var args = new List<string> { "-Follow" };
             args.AddRange(options);
@@ -223,7 +268,7 @@ namespace DemonsSoulsPC.App.Services
             try
             {
                 File.WriteAllText(Path.Combine(logs, "dspc-launch.log"),
-                    $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] engine {GameSetup.EngineVersion(_rootDirectory)}\r\n{memory}\r\n{psi.FileName} {psi.Arguments}\r\n");
+                    $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] engine {GameSetup.EngineVersion(_rootDirectory)}\r\n{memory}\r\n{psi.FileName} {psi.Arguments}\r\n{(cheatNote.Length > 0 ? cheatNote + "\r\n" : "")}");
             }
             catch { }
             // Logs\dspc-summary.log (what RecompLauncher's report needs in one file, also appended to the logs it may send)

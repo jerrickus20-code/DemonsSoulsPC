@@ -1,0 +1,8 @@
+# Items the F10 cheat menu's "Give the give.txt list" button gives, one a line: the item's name, then optionally
+# x<count> (1-99). '#' starts a comment. The names are in PPSA01341_01.007.000.items.txt (next to this file); a part
+# of a name works when only one item has it. Weapons' upgrades are their own items: "Dragon Bone Smasher+4".
+# Change this file any time: the button reads it again. The launcher writes it only when it is missing.
+# Back up your save before giving items you could not have yet (key items can change the story).
+
+Pure Bladestone x1
+Colorless Demon Soul x5

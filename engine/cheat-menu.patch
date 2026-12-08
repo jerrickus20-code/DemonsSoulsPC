@@ -1,0 +1,1234 @@
+diff --git a/src/graphics/presentation/systemOverlay.cpp b/src/graphics/presentation/systemOverlay.cpp
+index 75dd6400..f37d0898 100644
+--- a/src/graphics/presentation/systemOverlay.cpp
++++ b/src/graphics/presentation/systemOverlay.cpp
+@@ -12,6 +12,7 @@
+ #include "libs/dialog.h"
+ #include "libs/ime.h"
+ #include "libs/imeDialog.h"
++#include "loader/cheatMenu.h"
+ 
+ #include <algorithm>
+ #include <array>
+@@ -125,7 +126,7 @@ bool HostQueueExternalInput(uint64_t generation, ExternalInput input) {
+ 
+ } // namespace Ime
+ 
+-enum class OverlayKind : uint8_t { None, Ime, Error, SaveList };
++enum class OverlayKind : uint8_t { None, Ime, Error, SaveList, CheatMenu };
+ 
+ struct OverlaySession {
+ 	OverlayKind kind       = OverlayKind::None;
+@@ -154,6 +155,11 @@ bool GetOverlaySnapshot(OverlaySnapshot* snapshot) {
+ 		snapshot->session = {OverlayKind::Ime, snapshot->ime.generation};
+ 		return true;
+ 	}
++	// The F10 cheat menu (KYTY_CHEAT_MENU): under the game's own dialogs.
++	if (Loader::CheatMenu::IsOpen()) {
++		snapshot->session = {OverlayKind::CheatMenu, Loader::CheatMenu::Generation()};
++		return true;
++	}
+ 	snapshot->session = {};
+ 	return false;
+ }
+@@ -166,7 +172,9 @@ enum class InputKind : uint8_t {
+ 	MousePosition,
+ 	MouseButton,
+ 	MouseWheel,
+-	ResetController
++	ResetController,
++	Text, // the cheat menu's typing (text)
++	Key   // the cheat menu's editing keys (id: an ImGuiKey, x: down)
+ };
+ 
+ struct InputEvent {
+@@ -175,6 +183,7 @@ struct InputEvent {
+ 	int            id;
+ 	float          x;
+ 	float          y;
++	std::string    text {};
+ };
+ 
+ struct VisibilityUpdate {
+@@ -262,6 +271,10 @@ void RefreshVisibility() {
+ 	if (snapshot.session.kind == OverlayKind::Error || snapshot.session.kind == OverlayKind::SaveList) {
+ 		capture_controller = true;
+ 		capture_keyboard   = true;
++	} else if (snapshot.session.kind == OverlayKind::CheatMenu) {
++		capture_controller = true;
++		capture_keyboard   = true;
++		text_input         = true; // (the item search box)
+ 	} else if (snapshot.session.kind == OverlayKind::Ime) {
+ 		capture_controller = (snapshot.ime.disable_device & Ime::DISABLE_DEVICE_CONTROLLER) == 0;
+ 		capture_keyboard   = (snapshot.ime.disable_device & Ime::DISABLE_DEVICE_EXT_KEYBOARD) == 0;
+@@ -621,6 +634,7 @@ void InitializeSystemOverlayInput() {
+ 	DialogIme::SetVisibilityCallback(OnDialogVisibilityChanged);
+ 	ErrorDialog::SetVisibilityCallback(RefreshVisibility);
+ 	SaveDialog::SetVisibilityCallback(RefreshVisibility);
++	Loader::CheatMenu::SetVisibilityCallback(RefreshVisibility);
+ 	RefreshVisibility();
+ }
+ 
+@@ -629,6 +643,7 @@ void ShutdownSystemOverlayInput() {
+ 	DialogIme::SetVisibilityCallback(nullptr);
+ 	ErrorDialog::SetVisibilityCallback(nullptr);
+ 	SaveDialog::SetVisibilityCallback(nullptr);
++	Loader::CheatMenu::SetVisibilityCallback(nullptr);
+ 	{
+ 		std::scoped_lock lock(g_visibility_mutex);
+ 		g_input_lifecycle_active = false;
+@@ -659,8 +674,9 @@ SystemOverlayVisualState GetSystemOverlayVisualState() noexcept {
+ 	const auto dialog = DialogIme::GetVisualState();
+ 	const auto error  = ErrorDialog::GetVisualState();
+ 	const auto save   = SaveDialog::GetVisualState();
+-	return {core.active || dialog.active || error.active || save.active,
+-	        core.revision + dialog.revision + error.revision + save.revision};
++	const auto cheats = Loader::CheatMenu::GetVisualState();
++	return {core.active || dialog.active || error.active || save.active || cheats.active,
++	        core.revision + dialog.revision + error.revision + save.revision + cheats.revision};
+ }
+ 
+ bool ProcessSystemOverlayInput(const SDL_Event& event) {
+@@ -742,6 +758,36 @@ bool ProcessSystemOverlayInput(const SDL_Event& event) {
+ 		}
+ 		return true;
+ 	}
++	if (keyboard_event && session.kind == OverlayKind::CheatMenu) {
++		// The search box's typing and editing keys; Escape closes (F10 too: window.cpp, before this).
++		if (event.type == SDL_TEXTINPUT) {
++			QueueInput({InputKind::Text, session, 0, 0.0f, 0.0f, std::string(event.text.text)});
++		} else if (event.type == SDL_KEYDOWN || event.type == SDL_KEYUP) {
++			const bool down = event.type == SDL_KEYDOWN;
++			ImGuiKey   key  = ImGuiKey_None;
++			switch (event.key.keysym.sym) {
++				case SDLK_ESCAPE:
++					if (down && event.key.repeat == 0) Loader::CheatMenu::Close();
++					break;
++				case SDLK_BACKSPACE: key = ImGuiKey_Backspace; break;
++				case SDLK_DELETE: key = ImGuiKey_Delete; break;
++				case SDLK_LEFT: key = ImGuiKey_LeftArrow; break;
++				case SDLK_RIGHT: key = ImGuiKey_RightArrow; break;
++				case SDLK_HOME: key = ImGuiKey_Home; break;
++				case SDLK_END: key = ImGuiKey_End; break;
++				case SDLK_RETURN: key = ImGuiKey_Enter; break;
++				case SDLK_KP_ENTER: key = ImGuiKey_KeypadEnter; break;
++				case SDLK_LCTRL: key = ImGuiKey_LeftCtrl; break;
++				case SDLK_RCTRL: key = ImGuiKey_RightCtrl; break;
++				case SDLK_a: key = ImGuiKey_A; break; // (Ctrl+A selects the search text)
++				default: break;
++			}
++			if (key != ImGuiKey_None) {
++				QueueInput({InputKind::Key, session, static_cast<int>(key), down ? 1.0f : 0.0f, 0.0f});
++			}
++		}
++		return true;
++	}
+ 	if (keyboard_event && session.kind == OverlayKind::Error) {
+ 		if (event.type == SDL_KEYDOWN && event.key.repeat == 0 &&
+ 		    (event.key.keysym.sym == SDLK_RETURN || event.key.keysym.sym == SDLK_KP_ENTER)) {
+@@ -966,6 +1012,9 @@ struct SystemOverlay::Impl {
+ 					if (session.kind == OverlayKind::SaveList && down && event.id == SDL_CONTROLLER_BUTTON_B) {
+ 						SaveDialog::HostCancel(session.generation);
+ 					}
++					if (session.kind == OverlayKind::CheatMenu && down && event.id == SDL_CONTROLLER_BUTTON_B) {
++						Loader::CheatMenu::Close();
++					}
+ 					if (session.kind == OverlayKind::Ime && down) {
+ 						if (event.id == SDL_CONTROLLER_BUTTON_B) {
+ 							Ime::HostCancel(session.generation);
+@@ -1013,6 +1062,13 @@ struct SystemOverlay::Impl {
+ 					io.ClearInputKeys();
+ 					right_stick = {};
+ 					break;
++				case InputKind::Text: io.AddInputCharactersUTF8(event.text.c_str()); break;
++				case InputKind::Key:
++					if (event.id == ImGuiKey_LeftCtrl || event.id == ImGuiKey_RightCtrl) {
++						io.AddKeyEvent(ImGuiMod_Ctrl, event.x != 0.0f);
++					}
++					io.AddKeyEvent(static_cast<ImGuiKey>(event.id), event.x != 0.0f);
++					break;
+ 			}
+ 		}
+ 	}
+@@ -1294,6 +1350,119 @@ struct SystemOverlay::Impl {
+ 		}
+ 	}
+ 
++	// The F10 cheat menu (Loader::CheatMenu): the cheat file's cheats as check boxes, then the item search with Give.
++	void DrawCheatMenu(vk::Extent2D extent) {
++		namespace Menu = Loader::CheatMenu;
++		const ImVec2 display(static_cast<float>(extent.width), static_cast<float>(extent.height));
++		const float  scale = std::max(std::min(display.x / 1280.0f, display.y / 720.0f), 0.5f);
++		ImGui::GetBackgroundDrawList()->AddRectFilled({0.0f, 0.0f}, display, IM_COL32(0, 0, 0, 140));
++		ImGui::SetNextWindowPos({display.x * 0.5f, display.y * 0.5f}, ImGuiCond_Always, {0.5f, 0.5f});
++		ImGui::SetNextWindowSize({std::max(std::min(760.0f * scale, display.x - 32.0f), 1.0f), 0.0f}, ImGuiCond_Always);
++		if (focus_pending) {
++			ImGui::SetNextWindowFocus();
++		}
++		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {24.0f * scale, 20.0f * scale});
++		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {12.0f * scale, 10.0f * scale});
++		ImGui::PushFont(dialog_font, 20.0f * scale);
++		constexpr ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
++		                                   ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize;
++		ImGui::Begin("##CheatMenu", nullptr, flags);
++		ImGui::TextUnformatted("Cheats");
++		const char* close_label = "Close (F10)";
++		const float close_width = LabelWidth(close_label, 120.0f * scale);
++		ImGui::SameLine();
++		ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(ImGui::GetContentRegionAvail().x - close_width, 0.0f));
++		bool close = ImGui::Button(close_label, {close_width, 0.0f});
++		ImGui::Separator();
++
++		const auto problem = Menu::Problem();
++		if (!problem.empty()) {
++			ImGui::TextWrapped("%s", problem.c_str());
++		} else {
++			for (const auto& cheat: Menu::Cheats()) {
++				bool       on    = cheat.on;
++				const auto label = cheat.name + "##cheat" + std::to_string(cheat.index);
++				if (ImGui::Checkbox(label.c_str(), &on)) {
++					Menu::SetCheat(cheat.index, on);
++				}
++			}
++
++			ImGui::Separator();
++			ImGui::TextUnformatted("Give items");
++			const auto& items = Menu::Items();
++			if (items.empty()) {
++				ImGui::TextDisabled("%s", Menu::ItemsSource().c_str());
++			} else if (!Menu::CanGive()) {
++				ImGui::TextDisabled("This cheat file has no give code (Give Items).");
++			} else {
++				ImGui::SetNextItemWidth(-1.0f);
++				if (ImGui::InputTextWithHint("##CheatFind", "Search items, e.g. Pure Bladestone", cheat_filter.data(),
++				                             cheat_filter.size())) {
++					cheat_selected = -1;
++				}
++				std::string wanted(cheat_filter.data());
++				std::transform(wanted.begin(), wanted.end(), wanted.begin(),
++				               [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
++				ImGui::BeginChild("##CheatItems", {0.0f, std::min(display.y * 0.35f, 300.0f * scale)},
++				                  ImGuiChildFlags_Borders);
++				int shown = 0;
++				for (size_t i = 0; i < items.size(); i++) {
++					std::string name = items[i].name;
++					std::transform(name.begin(), name.end(), name.begin(),
++					               [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
++					if (!wanted.empty() && name.find(wanted) == std::string::npos) {
++						continue;
++					}
++					if (shown++ == 300) {
++						ImGui::TextDisabled("... type more of the name to see the rest");
++						break;
++					}
++					std::string label = items[i].name;
++					if (!items[i].group.empty()) label += "   (" + items[i].group + ")";
++					label += "##item" + std::to_string(i);
++					if (ImGui::Selectable(label.c_str(), cheat_selected == static_cast<int>(i))) {
++						cheat_selected = static_cast<int>(i);
++					}
++				}
++				if (shown == 0) {
++					ImGui::TextDisabled("No item has that in its name.");
++				}
++				ImGui::EndChild();
++				ImGui::SetNextItemWidth(170.0f * scale);
++				ImGui::InputInt("Count", &cheat_count);
++				cheat_count = std::clamp(cheat_count, 1, 99);
++				ImGui::SameLine();
++				const bool chosen = cheat_selected >= 0 && cheat_selected < static_cast<int>(items.size());
++				ImGui::BeginDisabled(!chosen);
++				if (ImGui::Button("Give") && chosen) {
++					Menu::Give(items[static_cast<size_t>(cheat_selected)], static_cast<uint32_t>(cheat_count));
++				}
++				ImGui::EndDisabled();
++				ImGui::SameLine();
++				if (ImGui::Button("Give the give.txt list")) {
++					Menu::GiveList();
++				}
++			}
++		}
++
++		const auto messages = Menu::Messages();
++		if (!messages.empty()) {
++			ImGui::Separator();
++			for (const auto& message: messages) {
++				ImGui::TextDisabled("%s", message.c_str());
++			}
++		}
++		ImGui::Separator();
++		ImGui::TextDisabled("The game is paused while this is open; given items arrive when it closes. F10 / Esc closes.");
++		focus_pending = false;
++		ImGui::End();
++		ImGui::PopFont();
++		ImGui::PopStyleVar(2);
++		if (close) {
++			Menu::Close();
++		}
++	}
++
+ 	// KYTY_FPS_HUD: the frame-time graph (the frames green, hitches red; the render thread's busy part of each
+ 	// orange; lines at 60 and 30 fps) and the detailed panel's rows with the processor's cores as bars.
+ 	void DrawPerf(const SystemOverlayPerf& perf, float unit) {
+@@ -1486,6 +1655,8 @@ struct SystemOverlay::Impl {
+ 				DrawError(snapshot.error, frame_extent);
+ 			} else if (snapshot.session.kind == OverlayKind::SaveList) {
+ 				DrawSaveList(snapshot.save, frame_extent);
++			} else if (snapshot.session.kind == OverlayKind::CheatMenu) {
++				DrawCheatMenu(frame_extent);
+ 			} else {
+ 				DrawIme(snapshot.ime, frame_extent);
+ 			}
+@@ -1540,6 +1711,9 @@ struct SystemOverlay::Impl {
+ 	float                                 ui_scale           = 1.0f;
+ 	float                                 button_height      = 42.0f;
+ 	ImVec2                                panel_offset {};
++	std::array<char, 64>                  cheat_filter {};
++	int                                   cheat_selected = -1;
++	int                                   cheat_count    = 1;
+ 	ImVec2                                right_stick {};
+ 	OverlaySession                        session;
+ 	vk::Extent2D                          extent {};
+diff --git a/src/graphics/presentation/window/hostInput.cpp b/src/graphics/presentation/window/hostInput.cpp
+index 34e7dcde..4db96787 100644
+--- a/src/graphics/presentation/window/hostInput.cpp
++++ b/src/graphics/presentation/window/hostInput.cpp
+@@ -11,6 +11,7 @@
+ #include "common/emulatorConfig.h"
+ #include "common/logging/log.h"
+ #include "libs/controller.h"
++#include "loader/gamePatch.h"
+ 
+ #include <algorithm>
+ #include <array>
+@@ -221,7 +222,8 @@ public:
+ 			// SDL turns into closing the window. (Space pauses unless a mapping takes it, the Pause key then; the
+ 			// system's dialogs see Esc first.)
+ 			const auto own_key = [](const Input& input) {
+-				return input.key == SDLK_F7 || input.key == SDLK_F8 || input.key == SDLK_F11;
++				return input.key == SDLK_F7 || input.key == SDLK_F8 || input.key == SDLK_F11 ||
++				       (input.key == SDLK_F10 && Loader::GamePatch::LiveRequested()); // F10: the cheat menu
+ 			};
+ 			const bool reserved = own_key(binding.input) || own_key(binding.first) ||
+ 			                      (binding.first.key == SDLK_LALT &&
+@@ -596,6 +598,10 @@ void HostInputReleaseHeld(bool keys) {
+ 	g_wheel = {};
+ }
+ 
++bool HostInputMouseToJoystickEnabled() {
++	return g_mouse.enabled;
++}
++
+ void HostInputToggleMouseToJoystick() {
+ 	if (g_mouse.enabled) {
+ 		SetRelativeMouseMode(false);
+diff --git a/src/graphics/presentation/window/hostInput.h b/src/graphics/presentation/window/hostInput.h
+index 5811c8de..8da24074 100644
+--- a/src/graphics/presentation/window/hostInput.h
++++ b/src/graphics/presentation/window/hostInput.h
+@@ -21,6 +21,7 @@ void               HostInputMouseButton(uint8_t mouse_button, bool down);
+ // Wheel notches (up > 0, down < 0) on the controls mapped to Mouse:WheelUp / Mouse:WheelDown: a short press each.
+ void               HostInputMouseWheel(int notches);
+ void               HostInputToggleMouseToJoystick();
++[[nodiscard]] bool HostInputMouseToJoystickEnabled();
+ [[nodiscard]] bool HostInputWaitEvent(SDL_Event* event);
+ 
+ } // namespace Libs::Graphics
+diff --git a/src/graphics/presentation/window/window.cpp b/src/graphics/presentation/window/window.cpp
+index cea634b6..8297135a 100644
+--- a/src/graphics/presentation/window/window.cpp
++++ b/src/graphics/presentation/window/window.cpp
+@@ -31,6 +31,7 @@
+ #include "common/timer.h"
+ #include "graphics/host_gpu/graphicContext.h"
+ #include "graphics/host_gpu/renderer/render.h"
++#include "loader/cheatMenu.h"
+ #include "loader/demonsSoulsWarp.h"
+ #include "graphics/host_gpu/renderer/renderContext.h"
+ #include "graphics/host_gpu/vulkanCommon.h"
+@@ -269,6 +270,34 @@ static void SetPause(WindowLoopState& game, bool flag) {
+ 	game.paused.store(flag, std::memory_order_release);
+ }
+ 
++// The F10 cheat menu (Loader::CheatMenu): the game paused while it is open (as it was before, after), the mouse given
++// back from the right stick (F7) so it can click, and the stick again after.
++static bool g_cheat_menu_shown        = false;
++static bool g_cheat_menu_paused_before = false;
++static bool g_cheat_menu_mouse_before  = false;
++
++static void SyncCheatMenu(WindowLoopState& game) {
++	const bool open = Loader::CheatMenu::IsOpen();
++	if (open == g_cheat_menu_shown) {
++		return;
++	}
++	g_cheat_menu_shown = open;
++	if (open) {
++		g_cheat_menu_paused_before = game.paused.load(std::memory_order_acquire);
++		SetPause(game, true);
++		g_cheat_menu_mouse_before = HostInputMouseToJoystickEnabled();
++		if (g_cheat_menu_mouse_before) {
++			HostInputToggleMouseToJoystick();
++		}
++		SDL_ShowCursor(SDL_ENABLE);
++	} else {
++		SetPause(game, g_cheat_menu_paused_before);
++		if (g_cheat_menu_mouse_before && !HostInputMouseToJoystickEnabled()) {
++			HostInputToggleMouseToJoystick();
++		}
++	}
++}
++
+ static void GameEventQuit(WindowLoopState& game) {
+ 	LOGF("Event: quit\n");
+ 
+@@ -676,7 +705,22 @@ void WindowContext::ProcessEvent(double time_s) {
+ 		}
+ 		return;
+ 	}
+-	if (ProcessSystemOverlayInput(*event)) {
++	// F10: the cheat menu, with KYTY_CHEAT_MENU=1 (else the key is the keymap's, as before). Not over a game's dialog.
++	if ((event->type == SDL_KEYDOWN || event->type == SDL_KEYUP) && event->key.keysym.sym == SDLK_F10 &&
++	    Loader::CheatMenu::Available()) {
++		if (event->type == SDL_KEYDOWN && event->key.repeat == 0) {
++			if (Loader::CheatMenu::IsOpen()) {
++				Loader::CheatMenu::Close();
++			} else if (!GetSystemOverlayVisualState().active) {
++				Loader::CheatMenu::Open();
++			}
++		}
++		SyncCheatMenu(game);
++		return;
++	}
++	const bool overlay_input = ProcessSystemOverlayInput(*event);
++	SyncCheatMenu(game);
++	if (overlay_input) {
+ 		return;
+ 	}
+ 
+diff --git a/src/loader/cheatMenu.cpp b/src/loader/cheatMenu.cpp
+new file mode 100644
+index 00000000..bd136aae
+--- /dev/null
++++ b/src/loader/cheatMenu.cpp
+@@ -0,0 +1,459 @@
++#include "loader/cheatMenu.h"
++
++#include "common/virtualMemory.h"
++#include "loader/gamePatch.h"
++
++#include <algorithm>
++#include <atomic>
++#include <cctype>
++#include <chrono>
++#include <condition_variable>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <deque>
++#include <fstream>
++#include <mutex>
++#include <thread>
++
++namespace Loader::CheatMenu {
++
++namespace {
++
++// The give code (the cheat file's "Give Items" mod, Demon's Souls 01.007.000): a hook on a function the game calls
++// every frame jumps to a cave that reads the pointer in its 16-byte slot. With a request block there whose `requested`
++// differs from `done`, it claims the request (lock cmpxchg on `done`), sets `status` to -2, calls the game's own
++// "add item" (inventory, category, id, count) and writes its result to `status`. Without a block (a null pointer) it
++// does nothing. The cave keeps the layout below (offsets 0, 4, 8, 0xC, 0x10, 0x14).
++struct alignas(64) GiveBlock {
++	uint32_t requested;
++	uint32_t done;
++	uint32_t category;
++	uint32_t id;
++	uint32_t count;
++	int32_t  status;
++};
++static_assert(sizeof(uint32_t) * 5 + sizeof(int32_t) == 24);
++
++constexpr uint64_t kDemonsSoulsGiveSlot = 0x1E78A70; // 01.007.000's cheat file: the slot before the give cave
++
++struct GiveRequest {
++	Item     item;
++	uint32_t count = 1;
++};
++
++std::mutex               g_mutex;
++std::atomic<bool>        g_open {false};
++std::atomic<uint64_t>    g_generation {0};
++std::atomic<uint64_t>    g_revision {0};
++void (*g_visibility)()   = nullptr;
++std::vector<std::string> g_messages;
++bool                     g_items_loaded = false;
++std::vector<Item>        g_items;
++std::string              g_items_source;
++std::filesystem::path    g_items_dir;
++bool                     g_give_ready = false; // the slot points at g_block
++bool                     g_give_tried = false;
++GiveBlock                g_block {};
++std::deque<GiveRequest>  g_queue;
++std::condition_variable  g_queue_changed;
++bool                     g_worker_started = false;
++
++void Changed() {
++	g_revision.fetch_add(1, std::memory_order_acq_rel);
++}
++
++// (g_mutex held.)
++void AddMessageLocked(std::string message) {
++	std::printf("Cheat menu: %s\n", message.c_str());
++	std::fflush(stdout);
++	g_messages.push_back(std::move(message));
++	if (g_messages.size() > 6) {
++		g_messages.erase(g_messages.begin(), g_messages.end() - 6);
++	}
++	Changed();
++}
++
++void AddMessage(std::string message) {
++	std::lock_guard lock(g_mutex);
++	AddMessageLocked(std::move(message));
++}
++
++std::string Lower(std::string text) {
++	std::transform(text.begin(), text.end(), text.begin(),
++	               [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
++	return text;
++}
++
++std::string Trim(const std::string& text) {
++	const auto begin = text.find_first_not_of(" \t\r\n");
++	if (begin == std::string::npos) {
++		return {};
++	}
++	const auto end = text.find_last_not_of(" \t\r\n");
++	return text.substr(begin, end - begin + 1);
++}
++
++bool IsGiveCode(const std::string& name) {
++	return Lower(name).find("give items") != std::string::npos;
++}
++
++// (g_mutex held.) The items file: KYTY_CHEAT_ITEMS, else next to the cheat file: <title>_<version>.items.txt or
++// items.txt. Lines "<category> <id> <name>"; '#' starts a comment, a comment line alone is the heading of what follows.
++void LoadItemsLocked() {
++	if (g_items_loaded) {
++		return;
++	}
++	g_items_loaded = true;
++	std::vector<std::filesystem::path> candidates;
++	if (const char* path = std::getenv("KYTY_CHEAT_ITEMS"); path != nullptr && path[0] != '\0') {
++		candidates.emplace_back(path);
++	}
++	const auto plan = GamePatch::LivePlanPath();
++	if (!plan.empty()) {
++		const auto dir   = plan.parent_path();
++		const auto title = GamePatch::LiveTitle();
++		if (!title.empty()) {
++			candidates.push_back(dir / (title + ".items.txt"));
++		}
++		candidates.push_back(dir / "items.txt");
++	}
++	for (const auto& path: candidates) {
++		std::ifstream file(path);
++		if (!file) {
++			continue;
++		}
++		std::string line;
++		std::string group;
++		while (std::getline(file, line)) {
++			line = Trim(line);
++			if (line.empty()) {
++				continue;
++			}
++			if (line[0] == '#') {
++				const auto heading = Trim(line.substr(1));
++				// (The file's own notes are long; headings are a word or two.)
++				if (!heading.empty() && heading.size() < 32) {
++					group = heading;
++				}
++				continue;
++			}
++			unsigned long category = 0;
++			unsigned long id       = 0;
++			int           used     = 0;
++			if (std::sscanf(line.c_str(), "%lu %lu %n", &category, &id, &used) < 2 || used <= 0) {
++				continue;
++			}
++			auto name = Trim(line.substr(static_cast<size_t>(used)));
++			if (const auto hash = name.find('#'); hash != std::string::npos) {
++				name = Trim(name.substr(0, hash));
++			}
++			if (!name.empty()) {
++				g_items.push_back({static_cast<uint32_t>(category), static_cast<uint32_t>(id), name, group});
++			}
++		}
++		g_items_source = path.string();
++		g_items_dir    = path.parent_path();
++		std::printf("Cheat menu: %zu items from %s\n", g_items.size(), g_items_source.c_str());
++		std::fflush(stdout);
++		return;
++	}
++	g_items_source = "no items file (put PPSA01341_01.007.000.items.txt next to the cheat file)";
++}
++
++// (g_mutex held.) The give code's slot pointed at g_block, once. False: no give code in the cheat file.
++bool InstallGiveLocked() {
++	if (g_give_tried) {
++		return g_give_ready;
++	}
++	if (!GamePatch::LiveReady()) {
++		return false; // (tried again once the cheat file is applied)
++	}
++	g_give_tried = true;
++	const auto cheats = GamePatch::LiveCheats();
++	auto give = std::find_if(cheats.begin(), cheats.end(), [](const GamePatch::LiveCheat& c) { return IsGiveCode(c.name); });
++	if (give == cheats.end()) {
++		return false;
++	}
++	uint64_t slot_source = 0;
++	if (const char* text = std::getenv("KYTY_CHEAT_GIVE_SLOT"); text != nullptr && text[0] != '\0') {
++		slot_source = std::strtoull(text, nullptr, 16);
++	} else if (GamePatch::LiveTitle() == "PPSA01341_01.007.000") {
++		slot_source = kDemonsSoulsGiveSlot;
++	}
++	const uint64_t slot = slot_source != 0 ? GamePatch::LiveAddress(slot_source) : 0;
++	if (slot == 0 || (slot & 7u) != 0) {
++		std::printf("Cheat menu: the cheat file's give code has no slot at 0x%llx: no item giving\n",
++		            static_cast<unsigned long long>(slot_source));
++		return false;
++	}
++	std::string error;
++	if (!give->on && !GamePatch::SetLiveCheat(static_cast<size_t>(give - cheats.begin()), true, &error)) {
++		std::printf("Cheat menu: the give code could not be switched on: %s\n", error.c_str());
++		return false;
++	}
++	std::atomic_ref<uint64_t>(*reinterpret_cast<uint64_t*>(slot))
++	    .store(reinterpret_cast<uint64_t>(&g_block), std::memory_order_release);
++	g_give_ready = true;
++	std::printf("Cheat menu: item giving ready (slot at 0x%llx)\n", static_cast<unsigned long long>(slot));
++	std::fflush(stdout);
++	return true;
++}
++
++// The give worker: one request at a time through the block, each waited for (the game runs the give code when its
++// frame does; with the game paused behind the menu, after the menu closes).
++void GiveWorker() {
++	std::atomic_ref<uint32_t> requested(g_block.requested);
++	std::atomic_ref<uint32_t> done(g_block.done);
++	std::atomic_ref<int32_t>  status(g_block.status);
++	for (;;) {
++		GiveRequest request;
++		{
++			std::unique_lock lock(g_mutex);
++			g_queue_changed.wait(lock, [] { return !g_queue.empty(); });
++			request = g_queue.front();
++		}
++		const uint32_t seq = requested.load(std::memory_order_acquire) + 1;
++		g_block.category   = request.item.category;
++		g_block.id         = request.item.id;
++		g_block.count      = request.count;
++		status.store(-1, std::memory_order_relaxed);
++		requested.store(seq, std::memory_order_release);
++
++		// Taken by the game's frame: done == seq (a paused game: the wait goes on, up to 10 minutes).
++		const auto start = std::chrono::steady_clock::now();
++		bool       taken = false;
++		while (std::chrono::steady_clock::now() - start < std::chrono::minutes(10)) {
++			if (done.load(std::memory_order_acquire) == seq) {
++				taken = true;
++				break;
++			}
++			std::this_thread::sleep_for(std::chrono::milliseconds(20));
++		}
++		std::string message;
++		if (!taken) {
++			// (Withdrawn: the code no longer takes it.)
++			requested.store(seq - 1, std::memory_order_release);
++			message = "not given (the game never ran the give code): " + request.item.name;
++		} else {
++			// Its result: the call's return, written after it (-2 left: no character to give to).
++			int32_t result = -2;
++			for (int i = 0; i < 100; i++) {
++				result = status.load(std::memory_order_acquire);
++				if (result != -1 && result != -2) {
++					break;
++				}
++				std::this_thread::sleep_for(std::chrono::milliseconds(10));
++			}
++			if (result == -2 || result == -1) {
++				message = "not given (no character loaded?): " + request.item.name;
++			} else {
++				message = "given: " + request.item.name + (request.count > 1 ? " x" + std::to_string(request.count) : "");
++				std::printf("Cheat menu: give result %d (category %u id %u count %u)\n", result, request.item.category,
++				            request.item.id, request.count);
++			}
++		}
++		std::lock_guard lock(g_mutex);
++		g_queue.pop_front();
++		AddMessageLocked(message);
++	}
++}
++
++// (g_mutex held.)
++void QueueLocked(const Item& item, uint32_t count) {
++	if (!g_worker_started) {
++		g_worker_started = true;
++		std::thread(GiveWorker).detach();
++	}
++	g_queue.push_back({item, std::clamp<uint32_t>(count, 1, 99)});
++	g_queue_changed.notify_all();
++}
++
++// (g_mutex held.) An item by its name: the same name (any case), else the only item whose name holds it.
++const Item* FindItemLocked(const std::string& text) {
++	const auto wanted = Lower(text);
++	const Item* part  = nullptr;
++	int         parts = 0;
++	for (const auto& item: g_items) {
++		const auto name = Lower(item.name);
++		if (name == wanted) {
++			return &item;
++		}
++		if (name.find(wanted) != std::string::npos) {
++			part = &item;
++			parts++;
++		}
++	}
++	return parts == 1 ? part : nullptr;
++}
++
++} // namespace
++
++bool Available() {
++	return GamePatch::LiveRequested();
++}
++
++bool IsOpen() {
++	return g_open.load(std::memory_order_acquire);
++}
++
++uint64_t Generation() {
++	return g_generation.load(std::memory_order_acquire);
++}
++
++VisualState GetVisualState() {
++	return {IsOpen(), g_revision.load(std::memory_order_acquire)};
++}
++
++void SetVisibilityCallback(void (*callback)()) {
++	std::lock_guard lock(g_mutex);
++	g_visibility = callback;
++}
++
++void Open() {
++	void (*callback)() = nullptr;
++	{
++		std::lock_guard lock(g_mutex);
++		if (g_open.load() || !Available()) {
++			return;
++		}
++		LoadItemsLocked();
++		(void)InstallGiveLocked();
++		g_generation.fetch_add(1, std::memory_order_acq_rel);
++		g_open.store(true, std::memory_order_release);
++		Changed();
++		callback = g_visibility;
++	}
++	if (callback != nullptr) {
++		callback();
++	}
++}
++
++void Close() {
++	void (*callback)() = nullptr;
++	{
++		std::lock_guard lock(g_mutex);
++		if (!g_open.load()) {
++			return;
++		}
++		g_open.store(false, std::memory_order_release);
++		Changed();
++		callback = g_visibility;
++	}
++	if (callback != nullptr) {
++		callback();
++	}
++}
++
++std::vector<Cheat> Cheats() {
++	std::vector<Cheat> cheats;
++	const auto         live = GamePatch::LiveCheats();
++	for (size_t i = 0; i < live.size(); i++) {
++		if (!IsGiveCode(live[i].name)) {
++			cheats.push_back({i, live[i].name, live[i].on});
++		}
++	}
++	return cheats;
++}
++
++bool SetCheat(size_t index, bool on) {
++	std::string error;
++	const auto  live = GamePatch::LiveCheats();
++	const auto  name = index < live.size() ? live[index].name : std::string("?");
++	if (!GamePatch::SetLiveCheat(index, on, &error)) {
++		AddMessage(name + ": not switched (" + error + ")");
++		return false;
++	}
++	AddMessage(name + (on ? ": on" : ": off"));
++	return true;
++}
++
++std::string Problem() {
++	if (!GamePatch::LiveReady()) {
++		return GamePatch::LivePlanPath().empty()
++		           ? "No cheat file was loaded: start the game with cheats from the launcher."
++		           : "The cheat file does not match this game version (it needs 01.007.000).";
++	}
++	return {};
++}
++
++const std::vector<Item>& Items() {
++	std::lock_guard lock(g_mutex);
++	LoadItemsLocked();
++	return g_items; // (filled once, never changed after)
++}
++
++std::string ItemsSource() {
++	std::lock_guard lock(g_mutex);
++	LoadItemsLocked();
++	return g_items_source;
++}
++
++bool CanGive() {
++	std::lock_guard lock(g_mutex);
++	return InstallGiveLocked();
++}
++
++void Give(const Item& item, uint32_t count) {
++	std::lock_guard lock(g_mutex);
++	if (!InstallGiveLocked()) {
++		AddMessageLocked("the cheat file has no give code: nothing given");
++		return;
++	}
++	QueueLocked(item, count);
++	AddMessageLocked("queued: " + item.name + (count > 1 ? " x" + std::to_string(count) : "") +
++	                 (g_open.load() ? " (given when the menu closes)" : ""));
++}
++
++void GiveList() {
++	std::lock_guard lock(g_mutex);
++	LoadItemsLocked();
++	if (!InstallGiveLocked()) {
++		AddMessageLocked("the cheat file has no give code: nothing given");
++		return;
++	}
++	const auto    path = (g_items_dir.empty() ? GamePatch::LivePlanPath().parent_path() : g_items_dir) / "give.txt";
++	std::ifstream file(path);
++	if (!file) {
++		AddMessageLocked("no give.txt next to the items file");
++		return;
++	}
++	// Lines "<item name> [x<count>]"; '#' starts a comment.
++	std::string line;
++	int         queued = 0;
++	while (std::getline(file, line)) {
++		if (const auto hash = line.find('#'); hash != std::string::npos) {
++			line.resize(hash);
++		}
++		line = Trim(line);
++		if (line.empty()) {
++			continue;
++		}
++		uint32_t   count = 1;
++		const auto space = line.find_last_of(" \t");
++		if (space != std::string::npos && space + 1 < line.size() &&
++		    (line[space + 1] == 'x' || line[space + 1] == 'X')) {
++			const auto digits = line.substr(space + 2);
++			if (!digits.empty() && std::all_of(digits.begin(), digits.end(), [](unsigned char c) { return std::isdigit(c); })) {
++				count = static_cast<uint32_t>(std::strtoul(digits.c_str(), nullptr, 10));
++				line  = Trim(line.substr(0, space));
++			}
++		}
++		const Item* item = FindItemLocked(line);
++		if (item == nullptr) {
++			AddMessageLocked("give.txt: no single item named \"" + line + "\"");
++			continue;
++		}
++		QueueLocked(*item, count);
++		queued++;
++	}
++	AddMessageLocked("give.txt: " + std::to_string(queued) + " item(s) queued" +
++	                 (g_open.load() && queued > 0 ? " (given when the menu closes)" : ""));
++}
++
++std::vector<std::string> Messages() {
++	std::lock_guard lock(g_mutex);
++	return g_messages;
++}
++
++} // namespace Loader::CheatMenu
+diff --git a/src/loader/cheatMenu.h b/src/loader/cheatMenu.h
+new file mode 100644
+index 00000000..91945478
+--- /dev/null
++++ b/src/loader/cheatMenu.h
+@@ -0,0 +1,61 @@
++#ifndef KYTY_LOADER_CHEAT_MENU_H_
++#define KYTY_LOADER_CHEAT_MENU_H_
++
++#include <cstdint>
++#include <string>
++#include <vector>
++
++// The in-game cheat menu (KYTY_CHEAT_MENU=1 with a --game-patch file): F10 opens a panel over the paused game where
++// the cheat file's cheats are switched on and off with the mouse (GamePatch::SetLiveCheat) and items are given
++// (Demon's Souls 01.007.000: the cheat file's "Give Items" code, fed through a request block whose address the
++// engine puts in the code's slot). The panel itself is drawn by the system overlay (systemOverlay.cpp); this is its
++// state and its actions, without SDL or ImGui.
++namespace Loader::CheatMenu {
++
++struct VisualState {
++	bool     active;
++	uint64_t revision;
++};
++
++struct Item {
++	uint32_t    category = 0;
++	uint32_t    id       = 0;
++	std::string name;
++	std::string group; // the "# Weapons" heading it was under
++};
++
++struct Cheat {
++	size_t      index = 0; // GamePatch's mod index
++	std::string name;
++	bool        on = false;
++};
++
++// KYTY_CHEAT_MENU=1 (the menu may open; without a matching cheat file it only says so).
++bool Available();
++
++bool        IsOpen();
++uint64_t    Generation(); // a new one each time it opens
++VisualState GetVisualState();
++void        Open();
++void        Close();
++void        SetVisibilityCallback(void (*callback)());
++
++// The panel's content. Cheats: the cheat file's mods but the give code (kept on while the menu is used).
++std::vector<Cheat> Cheats();
++bool               SetCheat(size_t index, bool on);
++// Why the cheats cannot be switched (empty: they can).
++std::string        Problem();
++
++const std::vector<Item>& Items();      // the items file (empty: none found)
++std::string              ItemsSource(); // where it was read from, or why there is none
++bool                     CanGive();     // the cheat file has the give code and its slot
++void                     Give(const Item& item, uint32_t count);
++// cheats\give.txt (next to the items file): its items, given one after another.
++void                     GiveList();
++
++// The last results (newest last), for the panel.
++std::vector<std::string> Messages();
++
++} // namespace Loader::CheatMenu
++
++#endif // KYTY_LOADER_CHEAT_MENU_H_
+diff --git a/src/loader/gamePatch.cpp b/src/loader/gamePatch.cpp
+index d4db4ef5..a55fd3c3 100644
+--- a/src/loader/gamePatch.cpp
++++ b/src/loader/gamePatch.cpp
+@@ -9,6 +9,8 @@
+ 
+ #include <algorithm>
+ #include <cstdio>
++#include <cstdlib>
++#include <mutex>
+ #include <cstring>
+ #include <fstream>
+ #include <memory>
+@@ -28,6 +30,17 @@ struct Write {
+ 	uint64_t             target_address = 0;
+ 	std::vector<uint8_t> off;
+ 	std::vector<uint8_t> on;
++	size_t               mod     = 0;     // index into Plan::mods
++	bool                 applied = true;  // live mode: a hook of a mod that starts off is not written at load
++};
++
++// Live mode (KYTY_CHEAT_MENU=1, the F10 cheat line): every mod of the file is loaded, the ones marked
++// "enabled": false too. Their code caves (writes whose "off" bytes are all zero: unused padding) are written
++// at load whatever the mod's state, since they do nothing until a hook jumps to them; the hooks (the other
++// writes) are written only for the mods that start on, and SetLiveCheat switches them later.
++struct Mod {
++	std::string name;
++	bool        on = true;
+ };
+ 
+ struct Plan {
+@@ -37,6 +50,9 @@ struct Plan {
+ 	std::vector<Write>       writes;
+ 	std::vector<std::string> mod_names;
+ 	std::vector<uint64_t>    cave_pages;
++	std::vector<Mod>         mods;
++	bool                     live = false;
++	uint64_t                 source_base = 0;
+ };
+ 
+ using Json = nlohmann::json;
+@@ -44,11 +60,28 @@ using Json = nlohmann::json;
+ std::unique_ptr<Plan> g_pending_plan;
+ std::vector<uint64_t> g_applied_cave_pages;
+ 
++// The applied plan of live mode (its writes translated), for SetLiveCheat.
++std::mutex            g_live_mutex;
++std::unique_ptr<Plan> g_live_plan;
++std::filesystem::path g_live_path;
++
++bool LiveRequestedImpl() {
++	static const bool live = [] {
++		const char* value = std::getenv("KYTY_CHEAT_MENU");
++		return value != nullptr && value[0] == '1';
++	}();
++	return live;
++}
++
+ bool Fail(std::string* error, std::string message) {
+ 	*error = std::move(message);
+ 	return false;
+ }
+ 
++bool IsZeroBytes(const std::vector<uint8_t>& bytes) {
++	return std::all_of(bytes.begin(), bytes.end(), [](uint8_t byte) { return byte == 0; });
++}
++
+ bool ParseBytes(const std::string& text, std::vector<uint8_t>* bytes) {
+ 	if (text.empty() || (text.size() % 2) != 0) {
+ 		return false;
+@@ -76,20 +109,28 @@ bool LoadPlan(const std::filesystem::path& path, Plan* plan, std::string* error)
+ 	plan->version  = root["version"].get<std::string>();
+ 	plan->process  = root["process"].get<std::string>();
+ 
++	plan->live = LiveRequestedImpl();
+ 	for (const auto& mod: root["mods"]) {
+-		if (!mod.value("enabled", true)) {
++		const bool enabled = mod.value("enabled", true);
++		if (!enabled && !plan->live) {
+ 			continue;
+ 		}
+ 		const auto name = mod["name"].get<std::string>();
+-		plan->mod_names.push_back(name);
++		if (enabled) {
++			plan->mod_names.push_back(name);
++		}
++		plan->mods.push_back({name, enabled});
+ 		for (const auto& entry: mod["memory"]) {
+ 			Write write;
++			write.mod = plan->mods.size() - 1;
+ 			write.source_address = std::stoull(entry["offset"].get<std::string>(), nullptr, 16);
+ 			if (!ParseBytes(entry["off"].get<std::string>(), &write.off) ||
+ 			    !ParseBytes(entry["on"].get<std::string>(), &write.on) ||
+ 			    write.off.size() != write.on.size()) {
+ 				return Fail(error, "invalid mod memory bytes");
+ 			}
++			// (A disabled mod's hook stays as the game has it until it is switched on.)
++			write.applied = enabled || IsZeroBytes(write.off);
+ 			plan->writes.push_back(std::move(write));
+ 		}
+ 	}
+@@ -227,6 +268,9 @@ bool ApplyWrites(Plan* plan, const Program& program, std::string* error) {
+ 
+ 	for (int external = 1; external >= 0; external--) {
+ 		for (const auto& write: plan->writes) {
++			if (!write.applied) {
++				continue;
++			}
+ 			if (static_cast<int>(
+ 			        !IsInsideProgram(program, write.target_address, write.on.size())) != external) {
+ 				continue;
+@@ -255,6 +299,10 @@ bool Apply(const std::filesystem::path& plan_path, Program* main_program,
+ 	if (plan.writes.empty()) {
+ 		return true;
+ 	}
++	if (plan.live) {
++		std::lock_guard lock(g_live_mutex);
++		g_live_path = plan_path;
++	}
+ 
+ 	g_pending_plan = std::make_unique<Plan>(std::move(plan));
+ 	for (auto* program: programs) {
+@@ -291,6 +339,13 @@ bool ApplyPending(Program* program) {
+ 		::printf("Successfully applied cheat: %s\n", name.c_str());
+ 	}
+ 	g_applied_cave_pages = std::move(g_pending_plan->cave_pages);
++	if (g_pending_plan->live) {
++		g_pending_plan->source_base = source_base;
++		::printf("Game cheat: live switching on (KYTY_CHEAT_MENU): %zu cheats, F10 opens the cheat line\n",
++		         g_pending_plan->mods.size());
++		std::lock_guard lock(g_live_mutex);
++		g_live_plan = std::move(g_pending_plan);
++	}
+ 	g_pending_plan.reset();
+ 	return true;
+ }
+@@ -300,7 +355,107 @@ void Clear() {
+ 		ReleaseCaves(&g_pending_plan->cave_pages);
+ 	}
+ 	g_pending_plan.reset();
++	{
++		std::lock_guard lock(g_live_mutex);
++		g_live_plan.reset();
++	}
+ 	ReleaseCaves(&g_applied_cave_pages);
+ }
+ 
++bool LiveRequested() {
++	return LiveRequestedImpl();
++}
++
++bool LiveReady() {
++	std::lock_guard lock(g_live_mutex);
++	return g_live_plan != nullptr;
++}
++
++std::filesystem::path LivePlanPath() {
++	std::lock_guard lock(g_live_mutex);
++	return g_live_path;
++}
++
++std::vector<LiveCheat> LiveCheats() {
++	std::lock_guard        lock(g_live_mutex);
++	std::vector<LiveCheat> cheats;
++	if (g_live_plan != nullptr) {
++		for (const auto& mod: g_live_plan->mods) {
++			cheats.push_back({mod.name, mod.on});
++		}
++	}
++	return cheats;
++}
++
++bool SetLiveCheat(size_t index, bool on, std::string* error) {
++	std::lock_guard lock(g_live_mutex);
++	if (g_live_plan == nullptr) {
++		*error = "no cheat file is loaded";
++		return false;
++	}
++	auto& plan = *g_live_plan;
++	if (index >= plan.mods.size()) {
++		*error = "no such cheat";
++		return false;
++	}
++	if (plan.mods[index].on == on) {
++		return true;
++	}
++
++	// The mod's hooks (its writes that are not caves), each checked to hold what the other state wrote.
++	std::vector<const Write*> hooks;
++	for (const auto& write: plan.writes) {
++		if (write.mod == index && !IsZeroBytes(write.off)) {
++			const auto& now = on ? write.off : write.on;
++			if (std::memcmp(reinterpret_cast<const void*>(write.target_address), now.data(), now.size()) != 0) {
++				*error = "the game's code there is not what the cheat file expects";
++				return false;
++			}
++			hooks.push_back(&write);
++		}
++	}
++
++	// Each hook: a 2-byte jump to itself first (a thread that reaches it waits there), then the rest, then its first
++	// 2 bytes: no thread runs half-old, half-new bytes of the instruction's start. (The game is paused while the
++	// cheat line is open; the caves were written at load.)
++	for (const auto* write: hooks) {
++		const auto& bytes  = on ? write->on : write->off;
++		auto*       target = reinterpret_cast<uint8_t*>(write->target_address);
++		if (bytes.size() >= 3) {
++			const uint8_t park[2] = {0xEB, 0xFE};
++			std::memcpy(target, park, 2);
++			(void)Common::VirtualMemory::FlushInstructionCache(write->target_address, 2);
++			std::memcpy(target + 2, bytes.data() + 2, bytes.size() - 2);
++			(void)Common::VirtualMemory::FlushInstructionCache(write->target_address + 2, bytes.size() - 2);
++			std::memcpy(target, bytes.data(), 2);
++		} else {
++			std::memcpy(target, bytes.data(), bytes.size());
++		}
++		(void)Common::VirtualMemory::FlushInstructionCache(write->target_address, bytes.size());
++	}
++	plan.mods[index].on = on;
++	::printf("Game cheat: %s %s\n", plan.mods[index].name.c_str(), on ? "ON" : "OFF");
++	std::fflush(stdout);
++	return true;
++}
++
++std::string LiveTitle() {
++	std::lock_guard lock(g_live_mutex);
++	return g_live_plan == nullptr ? std::string() : g_live_plan->title_id + "_" + g_live_plan->version;
++}
++
++uint64_t LiveAddress(uint64_t source_address) {
++	std::lock_guard lock(g_live_mutex);
++	if (g_live_plan == nullptr) {
++		return 0;
++	}
++	// (As Translate: the cheat file's addresses less its source base, from the matched module's base.)
++	for (const auto& write: g_live_plan->writes) {
++		if (write.source_address <= source_address && source_address < write.source_address + write.on.size()) {
++			return write.target_address + (source_address - write.source_address);
++		}
++	}
++	return 0;
++}
++
+ } // namespace Loader::GamePatch
+diff --git a/src/loader/gamePatch.h b/src/loader/gamePatch.h
+index b29d796e..2f7420ac 100644
+--- a/src/loader/gamePatch.h
++++ b/src/loader/gamePatch.h
+@@ -4,6 +4,7 @@
+ #include "common/common.h"
+ 
+ #include <filesystem>
++#include <string>
+ #include <vector>
+ 
+ namespace Loader {
+@@ -17,6 +18,21 @@ bool Apply(const std::filesystem::path& plan_path, Program* main_program,
+ bool ApplyPending(Program* program);
+ void Clear();
+ 
++// Live switching (KYTY_CHEAT_MENU=1, the F10 cheat menu): the cheat file's mods, the disabled ones too, with their
++// code caves written at load; a mod's hooks are written and restored while the game runs.
++struct LiveCheat {
++	std::string name;
++	bool        on = false;
++};
++bool                   LiveRequested();
++bool                   LiveReady();
++std::filesystem::path  LivePlanPath();
++std::string            LiveTitle(); // "PPSA01341_01.007.000" (empty: not applied)
++std::vector<LiveCheat> LiveCheats();
++bool                   SetLiveCheat(size_t index, bool on, std::string* error);
++// The address of a cheat file offset that one of its writes covers (0: none, or not applied).
++uint64_t               LiveAddress(uint64_t source_address);
++
+ } // namespace GamePatch
+ 
+ } // namespace Loader
+diff --git a/src/local/local-platform.cpp b/src/local/local-platform.cpp
+index 3e01470c..a9f8ae5e 100644
+--- a/src/local/local-platform.cpp
++++ b/src/local/local-platform.cpp
+@@ -2980,7 +2980,11 @@ uint64_t EmulatorMemory() {
+ 		const uint64_t total     = PhysicalMemory();
+ 		const uint64_t available = AvailablePhysicalMemory();
+ 		const uint64_t own       = ProcessMemory().working_set;
+-		const uint64_t usable    = total != 0 && available != 0 ? std::min(total, available + own) : total;
++		// (jek's cheat-menu build: the DemonsSoulsPC launcher's MemoryCheck patch, in the source: the memory savings of
++		// PCs short of RAM never on, whatever other programs hold. The launcher's byte patch only fits the release.)
++		(void)available;
++		(void)own;
++		const uint64_t usable    = std::max<uint64_t>(total, (uint64_t {16} << 30u) + (uint64_t {1} << 20u));
+ 		std::printf("PC memory: %llu MiB of the PC's %llu MiB for the emulator at start (other programs held %llu MiB); the "
+ 		            "memory savings of PCs short of RAM %s\n",
+ 		            static_cast<unsigned long long>(usable >> 20u), static_cast<unsigned long long>(total >> 20u),

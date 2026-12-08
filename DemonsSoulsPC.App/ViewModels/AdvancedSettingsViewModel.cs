@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using DemonsSoulsPC.App.Services;
 using System.ComponentModel;
 using DemonsSoulsPC.App.Models;
@@ -13,6 +15,41 @@ namespace DemonsSoulsPC.App.ViewModels
         {
             _mainViewModel = mainViewModel;
             _mainViewModel.PropertyChanged += (sender, e) => OnPropertyChanged(string.Empty);
+
+            // Cheats: one toggle per mod of the bundled file, usable only on game version 01.007.000.
+            var gameVersion = CheatService.GameVersion(_mainViewModel.RootDirectory);
+            CheatsAvailable = CheatService.IsSupportedVersion(gameVersion);
+            CheatsUnavailableNote = string.Format(Loc.T("Cheats.WrongVersion"), CheatService.SupportedGameVersion,
+                gameVersion.Length == 0 ? Loc.T("Cheats.UnknownVersion") : gameVersion);
+            var chosen = new HashSet<string>(_mainViewModel.Settings.Cheats ?? new string[0], StringComparer.Ordinal);
+            Cheats = CheatService.List().Select(c => new CheatToggle(c.Name, Loc.T(c.Name), CheatDescription(c),
+                chosen.Contains(c.Name), CheatsAvailable, SaveCheats)).ToList();
+        }
+
+        public List<CheatToggle> Cheats { get; }
+
+        // The French description when the table has one for this cheat, else the file's own (English) text.
+        private static string CheatDescription(CheatInfo cheat)
+        {
+            if (Loc.Language != Loc.French) return cheat.Description;
+            var key = "Cheats.Desc." + cheat.Name;
+            var text = Loc.T(key);
+            return text == key ? cheat.Description : text;
+        }
+
+        public bool CheatsAvailable { get; }
+
+        public bool HasCheats => Cheats.Count > 0;
+
+        public string CheatsUnavailableNote { get; }
+
+        public string CheatsNote => Loc.T("Cheats.Note");
+
+        // The chosen names (in file order) go to the settings; Play writes the -Patch file from them.
+        private void SaveCheats()
+        {
+            _mainViewModel.Settings.Cheats = Cheats.Where(c => c.IsOn).Select(c => c.Name).ToArray();
+            _mainViewModel.OnPropertyChanged(nameof(MainWindowViewModel.Settings));
         }
 
         // Lighting/Renderer
@@ -266,5 +303,34 @@ namespace DemonsSoulsPC.App.ViewModels
         public string SkipIntroNote => Loc.T("Skips the opening PlayStation Studios and Team Asobi intro videos (-skipIntro).");
 
         public string ExperimentalWarning => "Experimental features may cause instability. Only enable if you understand the risks and are prepared to debug issues.";
+    }
+
+    // One cheat on the Advanced settings page.
+    public class CheatToggle : ViewModelBase
+    {
+        private readonly Action _changed;
+        private bool _isOn;
+
+        public CheatToggle(string name, string display, string description, bool isOn, bool isEnabled, Action changed)
+        {
+            Name = name; Display = display; Description = description; _isOn = isOn; IsEnabled = isEnabled; _changed = changed;
+        }
+
+        public string Name { get; }
+        public string Display { get; }
+        public string Description { get; }
+        public bool IsEnabled { get; }
+
+        public bool IsOn
+        {
+            get => _isOn;
+            set
+            {
+                if (_isOn == value) return;
+                _isOn = value;
+                OnPropertyChanged();
+                _changed();
+            }
+        }
     }
 }

@@ -134,6 +134,11 @@ namespace DemonsSoulsPC.App.Models
         [JsonPropertyName("launcherWindowed")]
         public bool LauncherWindowed { get; set; } = false;
 
+        // Names of the cheats (mods of the bundled cheat file) turned on in Advanced settings; none by default.
+        // Applied by the launcher when Play starts the game (-Patch). Missing in older files: no cheats.
+        [JsonPropertyName("cheats")]
+        public string[] Cheats { get; set; } = Array.Empty<string>();
+
         [JsonPropertyName("firstRunComplete")]
         public bool FirstRunComplete { get; set; } = false;
 

@@ -246,6 +246,21 @@ namespace DemonsSoulsPC.App.Services
                 "A new runtime version ({0}) is available (installed: {1}). Install it now? The game will be rebuilt from your dump (about 2 minutes)."),
             ["Runtime.Rebuilding"] = ("Reconstruction du jeu depuis ton dump…", "Rebuilding the game from your dump…"),
 
+            // Cheats (Advanced settings)
+            ["Cheats.Title"] = ("Triches", "Cheats"),
+            ["Cheats.Note"] = ("Appliquées quand tu appuies sur Jouer. Les touches de triche en jeu et le panneau d'objets ne sont pas disponibles avec ce moteur. Sauvegarde ta partie avant d'essayer : les objets en double restent dans ta sauvegarde.",
+                               "Applied when you press Play. The in-game cheat keys and the give-items panel are not available with this engine. Back up your save first: duplicated items stay in it."),
+            ["Cheats.WrongVersion"] = ("Les triches ne fonctionnent qu'avec la version {0} du jeu (la tienne : {1}).",
+                                       "Cheats only work with game version {0} (yours: {1})."),
+            ["Cheats.UnknownVersion"] = ("inconnue", "unknown"),
+            ["Cheats.None"] = ("Aucune triche n'est disponible dans ce build.", "No cheats are available in this build."),
+            ["Cheats.Desc.Infinite HP"] = ("Tes PV ne baissent jamais (les ennemis ne sont pas touchés). Une chute dans un gouffre peut te laisser bloqué au lieu de mourir.",
+                                           "Your HP never goes down (enemies are unaffected). A fall into a pit may leave you stuck instead of dying."),
+            ["Cheats.Desc.Infinite MP"] = ("Ta magie (PM) ne baisse jamais.", "Your MP never goes down."),
+            ["Cheats.Desc.Infinite Stamina"] = ("Ton endurance ne baisse jamais.", "Your stamina never goes down."),
+            ["Cheats.Desc.No Souls Loss On Death"] = ("Tu ne perds pas tes âmes en mourant.", "You do not lose your souls when you die."),
+            ["Cheats.Desc.Duplicate Items"] = ("Utiliser, jeter ou ranger un objet t'en donne autant en plus au lieu d'en retirer.", "Using, dropping or storing an item gives you that many more instead of fewer."),
+
             // Self-update
             ["Update.Available"] = ("Demon’s Souls PC {0} est disponible (tu as la {1}).", "Demon’s Souls PC {0} is available (you have {1})."),
             ["Update.AskInstall"] = ("Demon’s Souls PC {0} est disponible (tu as la {1}). Mettre à jour maintenant ? Demon’s Souls PC va redémarrer.", "Demon’s Souls PC {0} is available (you have {1}). Update now? Demon’s Souls PC will restart."),

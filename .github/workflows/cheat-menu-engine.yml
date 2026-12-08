@@ -1,0 +1,115 @@
+name: cheat-menu engine
+
+# The engine with the F10 in-game cheat menu (engine/cheat-menu.patch on chenxiao07/KytyPS5 v20261121) and the launcher
+# of this branch, built on Windows; both exes are committed to the cheat-menu-build branch (and uploaded as an artifact).
+on:
+  push:
+    branches: [cheat-menu]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cheat-menu-engine
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Engine source (v20261121 + cheat-menu.patch)
+        shell: pwsh
+        run: |
+          git clone --quiet --branch v20261121 --depth 1 --recurse-submodules --shallow-submodules https://github.com/chenxiao07/KytyPS5.git _engine
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          git -C _engine apply --whitespace=nowarn "$env:GITHUB_WORKSPACE\engine\cheat-menu.patch"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          git -C _engine log --oneline -1
+
+      - name: Install LLVM 19.1.7
+        shell: pwsh
+        run: choco upgrade llvm --version=19.1.7 --allow-downgrade --no-progress -y
+
+      - name: Locate vcpkg
+        id: vcpkg
+        shell: pwsh
+        run: |
+          $root = Split-Path (Get-Command vcpkg).Source
+          $hash = (Get-FileHash "$root\ports\glslang\vcpkg.json" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "root=$root" >> $env:GITHUB_OUTPUT
+          "port_hash=$hash" >> $env:GITHUB_OUTPUT
+
+      - name: Cache glslang
+        id: glslang
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.vcpkg.outputs.root }}\installed\x64-windows
+          key: glslang-${{ runner.os }}-${{ steps.vcpkg.outputs.port_hash }}-tools-opt
+
+      - name: Install glslang
+        shell: pwsh
+        run: |
+          if ('${{ steps.glslang.outputs.cache-hit }}' -ne 'true') { vcpkg install 'glslang[tools,opt]:x64-windows' }
+          "${{ steps.vcpkg.outputs.root }}\installed\x64-windows\tools\glslang" >> $env:GITHUB_PATH
+
+      - name: Streamline headers (DLSS / frame generation)
+        shell: pwsh
+        working-directory: _engine
+        run: |
+          git clone --quiet --depth 1 --branch v2.14.1 --filter=blob:none --sparse https://github.com/NVIDIA-RTX/Streamline.git _Build\streamline-src
+          git -C _Build\streamline-src sparse-checkout set include
+          New-Item -ItemType Directory -Force _Build\deps\streamline\sdk | Out-Null
+          Copy-Item _Build\streamline-src\include _Build\deps\streamline\sdk -Recurse
+          if (!(Test-Path _Build\deps\streamline\sdk\include\sl.h)) { Write-Error 'no Streamline headers: the build would have no DLSS'; exit 1 }
+
+      - name: FSR SDK headers
+        shell: pwsh
+        working-directory: _engine
+        continue-on-error: true
+        run: |
+          git clone --quiet --depth 1 --branch v2.4.0 --filter=blob:none --sparse https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK.git _Build\fsr-sdk-src
+          git -C _Build\fsr-sdk-src sparse-checkout set Kits/FidelityFX/api/include Kits/FidelityFX/framegeneration/include Kits/FidelityFX/upscalers/include
+          foreach ($folder in 'api', 'framegeneration', 'upscalers') {
+            New-Item -ItemType Directory -Force "_Build\deps\fsr-sdk\Kits\FidelityFX\$folder" | Out-Null
+            Copy-Item "_Build\fsr-sdk-src\Kits\FidelityFX\$folder\include" "_Build\deps\fsr-sdk\Kits\FidelityFX\$folder" -Recurse
+          }
+
+      - name: Build engine
+        shell: cmd
+        working-directory: _engine
+        env:
+          KYTY_CMAKE_ARGS: -DKYTY_MARCH=x86-64-v3
+        run: call build-windows.cmd kyty_emulator || exit /b 1
+
+      - uses: microsoft/setup-msbuild@v2
+
+      - name: Build launcher
+        run: msbuild DemonsSoulsPC.App\DemonsSoulsPC.App.csproj -restore -p:Configuration=Release
+
+      - name: Collect
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item _engine\_Build\windows\kyty_emulator.exe out\kyty_emulator.exe
+          Copy-Item DemonsSoulsPC.App\bin\Release\DemonsSoulsPC.exe out\DemonsSoulsPC.exe
+          Get-ChildItem out | ForEach-Object { '{0,12:N0}  {1}  {2}' -f $_.Length, (Get-FileHash $_.FullName).Hash, $_.Name }
+          if (!(Select-String -Path out\kyty_emulator.exe -Pattern 'KYTY_CHEAT_MENU' -SimpleMatch -Quiet)) { Write-Error 'engine without the menu'; exit 1 }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cheat-menu-build
+          path: out/*
+
+      - name: Commit to cheat-menu-build
+        shell: pwsh
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git checkout --orphan cheat-menu-build-tmp
+          git rm -rf --quiet --cached .
+          git add -f out\kyty_emulator.exe out\DemonsSoulsPC.exe
+          git commit --quiet -m "cheat-menu build of ${{ github.sha }}"
+          git push --force origin HEAD:refs/heads/cheat-menu-build

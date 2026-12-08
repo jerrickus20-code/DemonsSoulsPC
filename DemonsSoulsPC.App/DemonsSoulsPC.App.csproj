@@ -135,6 +135,7 @@
     <Compile Include="Services\GameSetup.cs" />
     <Compile Include="Services\GamePath.cs" />
     <Compile Include="Services\RumbleSetting.cs" />
+    <Compile Include="Services\CheatService.cs" />
     <Compile Include="ViewModels\ViewModelBase.cs" />
     <Compile Include="ViewModels\RelayCommand.cs" />
     <Compile Include="Converters.cs" />
@@ -186,6 +187,16 @@
     <EmbeddedResource Include="Properties\Resources.resx">
       <Generator>ResXFileCodeGenerator</Generator>
       <LastGenOutput>Resources.Designer.cs</LastGenOutput>
+    </EmbeddedResource>
+    <!-- Cheat file for game version 01.007.000 (etaHEN format); read by Services\CheatService.cs -->
+    <EmbeddedResource Include="Cheats\PPSA01341_01.007.000.json">
+      <LogicalName>DemonsSoulsPC.Cheats.PPSA01341_01.007.000.json</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Cheats\PPSA01341_01.007.000.items.txt">
+      <LogicalName>DemonsSoulsPC.Cheats.PPSA01341_01.007.000.items.txt</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Cheats\give.txt">
+      <LogicalName>DemonsSoulsPC.Cheats.give.txt</LogicalName>
     </EmbeddedResource>
   </ItemGroup>
   <ItemGroup>

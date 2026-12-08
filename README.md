@@ -19,6 +19,9 @@ still downloaded from Razoc's release).
 - You can pick a `.zar` file directly as the game (no need to unpack a folder).
 - Prefetch and precompile use the same GPU arguments as Play.
 - Updates come from this fork's releases.
+- Cheats (Demon's Souls 01.007.000): Advanced settings has Infinite HP, MP and stamina, No souls loss on death and
+  Duplicate items, all off by default. They are applied when you press Play (engine `-Patch`). The in-game cheat keys and
+  the give-items panel are not available with this engine.
 
 ## Changements de ce fork (0.2.8)
 
@@ -33,6 +36,9 @@ téléchargé depuis la release de Razoc).
 - Tu peux choisir directement un fichier `.zar` comme jeu.
 - Le préchargement et la précompilation utilisent les mêmes arguments GPU que Jouer.
 - Les mises à jour viennent des releases de ce fork.
+- Triches (Demon's Souls 01.007.000) : les réglages avancés proposent PV, PM et endurance infinis, aucune perte d'âmes à
+  la mort et objets dupliqués, tous désactivés par défaut. Elles s'appliquent quand tu appuies sur Jouer (`-Patch` du
+  moteur). Les touches de triche en jeu et le panneau d'objets ne sont pas disponibles avec ce moteur.
 
 ## État (version 0.2.8)
 

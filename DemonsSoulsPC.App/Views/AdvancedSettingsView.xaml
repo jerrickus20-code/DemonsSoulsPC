@@ -14,6 +14,7 @@
         </Style>
     </UserControl.Resources>
 
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" IsTabStop="False">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -81,6 +82,31 @@
                     <CheckBox IsChecked="{Binding SkipIntro}" Style="{StaticResource ToggleSwitchStyle}"/>
                 </Grid>
             </Border>
+
+            <!-- Triches (version 01.007.000 du jeu) -->
+            <TextBlock Text="{svc:Tr 'Cheats.Title'}" Style="{StaticResource GroupTitleStyle}" Margin="4,12,0,8"
+                       Visibility="{Binding HasCheats, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+            <TextBlock Text="{Binding CheatsNote}" TextWrapping="Wrap" FontSize="12" Margin="4,0,0,8"
+                       Foreground="{StaticResource TextMutedBrush}"
+                       Visibility="{Binding HasCheats, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+            <TextBlock Text="{Binding CheatsUnavailableNote}" TextWrapping="Wrap" FontSize="12" Margin="4,0,0,8"
+                       Foreground="{StaticResource TextSecondaryBrush}"
+                       Visibility="{Binding CheatsAvailable, Converter={StaticResource InverseBooleanToVisibilityConverter}}"/>
+            <ItemsControl ItemsSource="{Binding Cheats}" IsTabStop="False" Focusable="False">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Style="{StaticResource SettingRowStyle}" ToolTip="{Binding Description}">
+                            <Grid>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding Display}" Style="{StaticResource SettingLabelStyle}"/>
+                                    <TextBlock Style="{StaticResource Info}"/>
+                                </StackPanel>
+                                <CheckBox IsChecked="{Binding IsOn}" IsEnabled="{Binding IsEnabled}" Style="{StaticResource ToggleSwitchStyle}"/>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
         </StackPanel>
 
         <!-- Performances -->
@@ -140,4 +166,5 @@
             </Border>
         </StackPanel>
     </Grid>
+    </ScrollViewer>
 </UserControl>

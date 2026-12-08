@@ -16,6 +16,13 @@ namespace DemonsSoulsPC.App.Services
 
         public static readonly Dictionary<string, string> CodeFrench = new Dictionary<string, string>
         {
+            // Cheat names (the English name from the cheat file is the key; unknown names show in English)
+            ["Infinite HP"] = "PV infinis",
+            ["Infinite MP"] = "PM infinis",
+            ["Infinite Stamina"] = "Endurance infinie",
+            ["No Souls Loss On Death"] = "Aucune perte d'âmes à la mort",
+            ["Duplicate Items"] = "Objets dupliqués",
+
             // Statuses
             ["Ready"] = "Prêt",
             ["Not Ready"] = "Pas prêt",
